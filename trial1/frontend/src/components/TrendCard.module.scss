@@ -1,0 +1,98 @@
+@use "../styles/variables" as *;
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-4;
+  background: $color-surface;
+  border-radius: $radius-card;
+  border: 1px solid $color-border;
+  border-left-width: 4px;
+  cursor: pointer;
+  transition: transform $transition-fast, box-shadow $transition-fast;
+  text-decoration: none;
+  color: inherit;
+
+  &[data-rec="buy"] {
+    border-left-color: $color-buy;
+  }
+
+  &[data-rec="watch"] {
+    border-left-color: $color-watch;
+  }
+
+  &[data-rec="remove"] {
+    border-left-color: $color-remove;
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-elevated;
+    background: $color-surface-raised;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-2;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 600;
+  color: $color-text-primary;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark {
+  margin: 0 -4px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  min-height: 20px;
+}
+
+.cluster {
+  font-size: 11px;
+  color: $color-text-secondary;
+  background: rgba($color-accent, 0.1);
+  border: 1px solid rgba($color-accent, 0.2);
+  border-radius: $radius-pill;
+  padding: 2px $space-2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.sources {
+  display: flex;
+  gap: $space-1;
+  flex-shrink: 0;
+}
+
+.sourceChip {
+  font-size: 10px;
+  font-weight: 600;
+  color: $color-text-muted;
+  background: $color-surface-raised;
+  border-radius: $radius-badge;
+  padding: 1px 5px;
+  font-family: $font-mono;
+}

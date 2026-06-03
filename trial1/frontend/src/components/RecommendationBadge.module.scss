@@ -1,0 +1,33 @@
+@use "../styles/variables" as *;
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-1;
+  padding: 3px $space-2;
+  border-radius: $radius-badge;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  &.buy {
+    background: rgba($color-buy, 0.15);
+    color: $color-buy;
+  }
+
+  &.watch {
+    background: rgba($color-watch, 0.15);
+    color: $color-watch;
+  }
+
+  &.remove {
+    background: rgba($color-remove, 0.15);
+    color: $color-remove;
+  }
+}
+
+.icon {
+  font-size: 9px;
+}

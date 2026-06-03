@@ -1,0 +1,93 @@
+from enum import Enum
+
+from pydantic import BaseModel
+
+
+class Recommendation(str, Enum):
+    BUY = "BUY"
+    WATCH = "WATCH"
+    REMOVE = "REMOVE"
+
+
+class TrendSource(str, Enum):
+    GOOGLE = "google_trends"
+    YOUTUBE = "youtube"
+    X = "x"
+    TIKTOK = "tiktok"
+    INSTAGRAM = "instagram"
+
+
+class TrajectoryPoint(BaseModel):
+    week: str
+    score: int
+
+
+class SocialWeekPoint(BaseModel):
+    week: str  # YYYY-MM-DD (Monday)
+    instagram: int = 0
+    tiktok: int = 0
+    youtube: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.instagram + self.tiktok + self.youtube
+
+
+class SafetyAdvisory(BaseModel):
+    flagged: bool
+    reason: str | None = None
+
+
+class TopPost(BaseModel):
+    url: str
+    image_url: str | None = None
+    caption: str | None = None
+    likes_count: int = 0
+    source: str = "instagram"
+
+
+class Trend(BaseModel):
+    id: str
+    name: str
+    recommendation: Recommendation
+    confidence: float
+    cluster: str | None = None
+    trajectory: list[TrajectoryPoint]
+    social_history: list[SocialWeekPoint] = []  # raw weekly post counts per source
+    top_post: TopPost | None = None
+    slope_4w: float
+    slope_4w_prior: float
+    peak_value: int
+    weeks_since_peak: int
+    current_value: int
+    related_queries_rising: list[str]
+    related_queries_top: list[str]
+    sources: list[TrendSource]
+    source_count: int
+    regions: list[str] = []
+    safety_advisory: SafetyAdvisory
+    summary: str
+    refreshed_at: str
+
+
+class TrendCluster(BaseModel):
+    id: str
+    name: str
+    trend_ids: list[str]
+    description: str
+
+
+class DashboardResponse(BaseModel):
+    refreshed_at: str
+    trends: list[Trend]
+    clusters: list[TrendCluster]
+    total_discovered: int
+    total_classified_music: int
+
+
+class RawSignal(BaseModel):
+    raw_text: str
+    source: TrendSource
+    score: int = 0
+    geo: str = "GB"
+    metadata: dict = {}

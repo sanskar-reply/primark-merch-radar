@@ -1,0 +1,39 @@
+[project]
+name = "primark-trend-radar"
+version = "0.1.0"
+description = "Music trend discovery and buy signal tool for Primark licensing"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pytrends>=4.9.2",
+    "google-api-python-client>=2.165",
+    "praw>=7.8",
+    "anthropic>=0.49",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "rapidfuzz>=3.10",
+    "httpx>=0.28",
+    "backoff>=2.2",
+    "python-dotenv>=1.0",
+    "google-genai>=2.7.0",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.11",
+    "basedpyright>=1.29",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
