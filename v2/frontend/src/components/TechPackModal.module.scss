@@ -1,0 +1,225 @@
+@use "sass:color";
+@use "../styles/variables" as *;
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: $space-4;
+}
+
+.modal {
+  background: $color-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius-card;
+  box-shadow: $shadow-elevated;
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: $space-4;
+  padding: $space-6;
+  border-bottom: 1px solid $color-border;
+}
+
+.demoBadge {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #009BCB;
+  margin-bottom: $space-1;
+}
+
+.title {
+  font-size: 18px;
+  font-weight: 700;
+  color: $color-text-primary;
+  margin: 0 0 $space-1;
+}
+
+.sku {
+  font-size: 12px;
+  color: $color-text-secondary;
+  font-family: $font-mono;
+}
+
+.closeBtn {
+  background: none;
+  border: none;
+  color: $color-text-secondary;
+  font-size: 18px;
+  cursor: pointer;
+  padding: $space-1;
+  flex-shrink: 0;
+  transition: color $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+.body {
+  padding: $space-6;
+  display: flex;
+  flex-direction: column;
+  gap: $space-6;
+}
+
+.notes {
+  font-size: 13px;
+  color: $color-text-secondary;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $space-4;
+
+  @media (max-width: 500px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+
+.sectionTitle {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: $color-text-muted;
+  margin: 0;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+
+  li {
+    font-size: 13px;
+    color: $color-text-primary;
+    padding: $space-2 $space-3;
+    background: $color-surface-raised;
+    border-radius: $radius-badge;
+  }
+}
+
+.specsTable {
+  width: 100%;
+  border-collapse: collapse;
+
+  tr + tr td {
+    border-top: 1px solid $color-border;
+  }
+}
+
+.specPart {
+  font-size: 12px;
+  font-weight: 600;
+  color: $color-text-secondary;
+  padding: $space-2 $space-3 $space-2 0;
+  white-space: nowrap;
+  vertical-align: top;
+  width: 36%;
+}
+
+.specDesc {
+  font-size: 13px;
+  color: $color-text-primary;
+  padding: $space-2 0;
+}
+
+.pricing {
+  display: flex;
+  gap: $space-4;
+  flex-wrap: wrap;
+  background: $color-surface-raised;
+  border-radius: $radius-badge;
+  padding: $space-4;
+}
+
+.pricingItem {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  flex: 1;
+  min-width: 120px;
+}
+
+.pricingLabel {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: $color-text-muted;
+}
+
+.pricingValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-text-primary;
+  font-family: $font-mono;
+}
+
+.footer {
+  display: flex;
+  gap: $space-3;
+  padding: $space-4 $space-6;
+  border-top: 1px solid $color-border;
+}
+
+.downloadBtn {
+  flex: 1;
+  padding: $space-3 $space-4;
+  background: $color-surface-raised;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-primary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background $transition-fast;
+
+  &:hover {
+    background: color.adjust(#22262f, $lightness: 5%);
+  }
+}
+
+.approveBtn {
+  flex: 1;
+  padding: $space-3 $space-4;
+  background: #009BCB;
+  border: none;
+  border-radius: $radius-badge;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity $transition-fast;
+
+  &:hover {
+    opacity: 0.9;
+  }
+}

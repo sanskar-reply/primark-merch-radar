@@ -14,6 +14,11 @@ function round1(n: number) {
   return Math.round(n * 10) / 10;
 }
 
+function fmtMomentum(n: number) {
+  if (Math.abs(n) >= 1000) return (n > 0 ? "+" : "") + Math.round(n / 100) * 100 + "%+";
+  return (n > 0 ? "+" : "") + round1(n) + "%";
+}
+
 export default function TrendDetail({ trend }: Props) {
   return (
     <div className={styles.container}>
@@ -65,27 +70,27 @@ export default function TrendDetail({ trend }: Props) {
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Google Trends slope over 4 weeks (0–100 scale). Above +2 = BUY signal."
+            data-tooltip="% change in avg weekly engagement (last 4w vs prior 4w). Above +20% = BUY signal."
           >
-            4-week slope
+            4-week momentum
           </span>
           <span className={styles.statValue} style={{ color: trend.slope_4w > 0 ? "var(--color-buy)" : trend.slope_4w < 0 ? "var(--color-remove)" : undefined }}>
-            {trend.slope_4w > 0 ? "+" : ""}{round1(trend.slope_4w)}
+            {fmtMomentum(trend.slope_4w)}
           </span>
         </div>
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Slope for the preceding 4-week window. Compare to current slope to see if momentum is accelerating or fading."
+            data-tooltip="% change for the prior 4-week window. Compare to current to see if momentum is accelerating or fading."
           >
-            Prior 4w slope
+            Prior 4w momentum
           </span>
-          <span className={styles.statValue}>{round1(trend.slope_4w_prior)}</span>
+          <span className={styles.statValue}>{fmtMomentum(trend.slope_4w_prior)}</span>
         </div>
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Highest Google Trends score in the last 12 months (0–100, relative scale)."
+            data-tooltip="Peak weekly buzz score across 13 weeks. Combines TikTok views, Instagram likes/comments, and YouTube video count."
           >
             Peak score
           </span>
@@ -103,7 +108,7 @@ export default function TrendDetail({ trend }: Props) {
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Google Trends score this week (0–100). Below peak = room to grow."
+            data-tooltip="Buzz score this week. Below peak = room to grow."
           >
             Current score
           </span>
@@ -112,7 +117,7 @@ export default function TrendDetail({ trend }: Props) {
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="How strongly data supports the recommendation. Based on slope steepness and number of agreeing sources."
+            data-tooltip="60% signal strength (how sharp the momentum change is) + 40% data coverage (weeks with engagement data). More data = higher confidence."
           >
             Confidence
           </span>

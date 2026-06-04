@@ -6,15 +6,15 @@ from src.collectors.google_trends import (
     record_snapshot,
 )
 from src.engine.scorer import (
-    blend_slopes,
+    buzz_metrics,
     calculate_slope,
     get_peak_info,
-    get_recommendation,
+    recommendation_from_buzz,
     recommendation_from_momentum,
-    social_buzz_slope,
 )
 from src.engine.trajectory_backfiller import get_social_history, get_top_post
 from src.models.trend import (
+    Recommendation,
     SafetyAdvisory,
     SocialWeekPoint,
     TopPost,
@@ -74,11 +74,6 @@ async def enrich_trend(
         trajectory_scores = [p["score"] for p in history]
         trajectory = [TrajectoryPoint(week=p["week"], score=p["score"]) for p in history]
 
-        google_slope_4w = calculate_slope(trajectory_scores, min(4, len(trajectory_scores)))
-
-        peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
-        current_value = trajectory_scores[-1]
-
         raw_social = get_social_history(slug) or []
         social_history = [
             SocialWeekPoint(
@@ -95,33 +90,32 @@ async def enrich_trend(
             for p in raw_social
         ]
 
-        # Normalise slope to score range so it's comparable across trends
-        score_range = max(peak_value, 1)
-        norm_google_slope = google_slope_4w / score_range
+        metrics = buzz_metrics(raw_social)
+        has_engagement = metrics["data_weeks"] >= 2
 
-        has_engagement = any(
-            p.instagram_likes + p.instagram_comments + p.tiktok_views + p.tiktok_likes
-            for p in social_history
-        )
         if has_engagement:
-            buzz_slope = social_buzz_slope(raw_social, 4)
-            slope_4w = blend_slopes(norm_google_slope, buzz_slope)
-        else:
-            slope_4w = norm_google_slope
-
-        slope_4w_prior = (
-            calculate_slope(trajectory_scores[-8:-4], 4) / score_range
-            if len(trajectory_scores) >= 8
-            else 0.0
-        )
-
-        if len(trajectory_scores) < 4 and momentum_hint:
-            # Not enough weekly history for reliable slope-based scoring — use oracle hint.
+            recommendation, confidence = recommendation_from_buzz(metrics)
+            # slope_4w expressed as % change (e.g. +45.0 = up 45%)
+            slope_4w = metrics["momentum_pct"]
+            slope_4w_prior = metrics["prior_momentum_pct"]
+            peak_value = int(metrics["peak_buzz"])
+            current_value = int(metrics["current_buzz"])
+            weeks_since_peak = metrics["weeks_since_peak"]
+        elif momentum_hint:
             recommendation, confidence = recommendation_from_momentum(momentum_hint)
-            slope_hint = {"breaking": 0.15, "rising": 0.08, "peaked": 0.02}
+            slope_hint = {"breaking": 40.0, "rising": 25.0, "peaked": 5.0}
             slope_4w = slope_hint.get(momentum_hint, 0.0)
+            slope_4w_prior = 0.0
+            peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
+            current_value = trajectory_scores[-1] if trajectory_scores else 0
         else:
-            recommendation, confidence = get_recommendation(trajectory_scores, current_value, peak_value)
+            # No engagement data and no hint — use trajectory only
+            slope_4w = calculate_slope(trajectory_scores, min(4, len(trajectory_scores)))
+            slope_4w_prior = 0.0
+            peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
+            current_value = trajectory_scores[-1] if trajectory_scores else 0
+            confidence = 0.15
+            recommendation = Recommendation.WATCH
 
         raw_top = get_top_post(slug)
         top_post = TopPost(**raw_top) if raw_top else None

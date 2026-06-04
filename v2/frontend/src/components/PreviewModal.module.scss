@@ -1,0 +1,344 @@
+@use "../styles/variables" as *;
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: $space-4;
+}
+
+.modal {
+  background: $color-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius-card;
+  width: 100%;
+  max-width: 640px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $space-4 $space-4;
+  border-bottom: 1px solid $color-border;
+  flex-shrink: 0;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 700;
+  color: $color-text-primary;
+}
+
+.close {
+  font-size: 14px;
+  color: $color-text-muted;
+  padding: $space-1;
+  border-radius: $radius-badge;
+  transition: color $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+// ── Intro state ───────────────────────────────
+.intro {
+  padding: $space-6 $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+.introText {
+  font-size: 13px;
+  color: $color-text-secondary;
+  line-height: 1.6;
+}
+
+// ── Loading state ─────────────────────────────
+.loadingState {
+  padding: $space-8 $space-6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $space-3;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid $color-border;
+  border-top-color: $color-accent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loadingText {
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.loadingSubtext {
+  font-size: 12px;
+  color: $color-text-muted;
+}
+
+// ── Error state ───────────────────────────────
+.errorState {
+  padding: $space-6 $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+.errorText {
+  font-size: 13px;
+  color: $color-remove;
+}
+
+// ── Results ───────────────────────────────────
+.summary {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  padding: $space-3 $space-4;
+  border-bottom: 1px solid $color-border;
+  flex-shrink: 0;
+}
+
+.summaryCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: $color-text-primary;
+}
+
+.summaryMeta {
+  font-size: 12px;
+  color: $color-text-muted;
+}
+
+.geoTabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid $color-border;
+  padding: 0 $space-4;
+  flex-shrink: 0;
+}
+
+.geoTab {
+  padding: $space-2 $space-3;
+  font-size: 12px;
+  font-weight: 500;
+  color: $color-text-secondary;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color $transition-fast, border-color $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+
+  &.activeGeo {
+    color: $color-text-primary;
+    border-bottom-color: $color-accent;
+    font-weight: 600;
+  }
+}
+
+.candidateList {
+  overflow-y: auto;
+  flex: 1;
+  padding: $space-3 $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+
+.candidate {
+  padding: $space-3;
+  border: 1px solid $color-border;
+  border-radius: $radius-card;
+  border-left-width: 3px;
+  border-left-color: $color-border;
+  background: $color-surface;
+
+  &.momentum_breaking {
+    border-left-color: $color-buy;
+  }
+
+  &.momentum_rising {
+    border-left-color: $color-watch;
+  }
+
+  &.momentum_peaked {
+    border-left-color: $color-border;
+    opacity: 0.7;
+  }
+}
+
+.candidateHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-2;
+}
+
+.candidateName {
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.candidateMeta {
+  display: flex;
+  align-items: center;
+  gap: $space-1;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.momentumBadge,
+.typeBadge,
+.geoBadge,
+.gtScore {
+  font-size: 10px;
+  font-weight: 600;
+  font-family: $font-mono;
+  border-radius: $radius-badge;
+  padding: 1px 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.momentumBadge {
+  &.m_breaking {
+    background: rgba($color-buy, 0.12);
+    color: $color-buy;
+  }
+
+  &.m_rising {
+    background: rgba($color-watch, 0.12);
+    color: $color-watch;
+  }
+
+  &.m_peaked {
+    background: $color-surface-raised;
+    color: $color-text-muted;
+  }
+}
+
+.typeBadge {
+  background: $color-surface-raised;
+  color: $color-text-muted;
+}
+
+.geoBadge {
+  background: rgba($color-accent, 0.1);
+  color: $color-accent;
+}
+
+.gtScore {
+  background: $color-surface-raised;
+  color: $color-text-secondary;
+}
+
+.candidateWhy {
+  font-size: 12px;
+  color: $color-text-secondary;
+  margin-top: $space-1;
+  line-height: 1.4;
+}
+
+.hashtagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-1;
+  margin-top: $space-2;
+}
+
+.hashtag {
+  font-size: 11px;
+  color: $color-text-muted;
+  background: $color-surface-raised;
+  border-radius: $radius-pill;
+  padding: 1px 6px;
+  font-family: $font-mono;
+}
+
+// ── Footer ────────────────────────────────────
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-3;
+  padding: $space-4 $space-4;
+  border-top: 1px solid $color-border;
+  flex-shrink: 0;
+}
+
+.runBtn,
+.rerunBtn {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    border-color: $color-accent;
+    color: $color-accent;
+  }
+}
+
+.dryRunBtn {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-watch;
+  border-radius: $radius-badge;
+  color: $color-watch;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    background: rgba($color-watch, 0.08);
+  }
+}
+
+.fullRefreshBtn {
+  padding: $space-2 $space-4;
+  background: $color-accent;
+  border: none;
+  border-radius: $radius-badge;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity $transition-fast;
+
+  &:hover {
+    opacity: 0.85;
+  }
+}

@@ -1,0 +1,247 @@
+@use "../styles/variables" as *;
+
+.panel {
+  margin-top: $space-8;
+  border-top: 1px solid $color-border;
+  padding-top: $space-8;
+}
+
+.panelHeader {
+  margin-bottom: $space-6;
+}
+
+.panelTitle {
+  font-size: 18px;
+  font-weight: 700;
+  color: $color-text-primary;
+  margin: 0 0 $space-1;
+}
+
+.panelSub {
+  font-size: 13px;
+  color: $color-text-secondary;
+  margin: 0;
+}
+
+.ctaWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $space-3;
+}
+
+.generateBtn {
+  padding: $space-3 $space-6;
+  background: #009BCB;
+  border: none;
+  border-radius: $radius-badge;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity $transition-fast;
+
+  &:hover {
+    opacity: 0.88;
+  }
+}
+
+.errorMsg {
+  font-size: 13px;
+  color: $color-remove;
+  margin: 0;
+}
+
+// Skeleton loading states
+.skeletonWrap {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+}
+
+.skeletonTabs {
+  display: flex;
+  gap: $space-2;
+}
+
+.skeletonTab {
+  width: 80px;
+  height: 32px;
+  border-radius: $radius-badge;
+}
+
+.skeletonContent {
+  display: flex;
+  gap: $space-6;
+  align-items: flex-start;
+}
+
+.skeletonSvg {
+  width: 200px;
+  height: 200px;
+  border-radius: $radius-card;
+  flex-shrink: 0;
+}
+
+.skeletonMeta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding-top: $space-4;
+}
+
+.skeletonLine {
+  height: 20px;
+  border-radius: 4px;
+  width: 80%;
+}
+
+.skeletonLineShort {
+  height: 16px;
+  border-radius: 4px;
+  width: 50%;
+}
+
+// Tabs
+.tabs {
+  display: flex;
+  gap: $space-2;
+  margin-bottom: $space-4;
+  border-bottom: 1px solid $color-border;
+  padding-bottom: $space-3;
+}
+
+.tab {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+    border-color: #009BCB;
+  }
+}
+
+.activeTab {
+  background: #009BCB;
+  border-color: #009BCB;
+  color: #fff;
+}
+
+// Concept card
+.conceptCard {
+  display: flex;
+  gap: $space-8;
+  align-items: flex-start;
+  background: $color-surface-raised;
+  border-radius: $radius-card;
+  padding: $space-6;
+
+  @media (max-width: 600px) {
+    flex-direction: column;
+  }
+}
+
+.svgWrap {
+  flex-shrink: 0;
+  width: 200px;
+  height: 200px;
+  background: $color-surface;
+  border-radius: $radius-card;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  @media (max-width: 600px) {
+    width: 100%;
+    height: 200px;
+  }
+}
+
+.svgContainer {
+  width: 100%;
+  height: 100%;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+}
+
+.conceptMeta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.aesthetic {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #009BCB;
+}
+
+.productTitle {
+  font-size: 20px;
+  font-weight: 700;
+  color: $color-text-primary;
+  line-height: 1.3;
+}
+
+.searchKeyword {
+  font-size: 12px;
+  color: $color-text-secondary;
+
+  code {
+    font-family: $font-mono;
+    background: $color-surface;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: $color-text-primary;
+  }
+}
+
+.techPackBtn {
+  align-self: flex-start;
+  margin-top: $space-2;
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid #009BCB;
+  border-radius: $radius-badge;
+  color: #009BCB;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    background: #009BCB;
+    color: #fff;
+  }
+}
+
+.regenBtn {
+  margin-top: $space-4;
+  background: none;
+  border: none;
+  color: $color-text-muted;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  transition: color $transition-fast;
+
+  &:hover {
+    color: $color-text-secondary;
+  }
+}

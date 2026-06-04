@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 # Free music, culture and lifestyle RSS feeds — no auth, no rate limits
 _FEEDS = [
     "https://www.nme.com/feed",  # UK music news
-    "https://www.billboard.com/feed/",  # US charts + trends
+    "https://www.billboard.com/feed/",  # US charts + trends (includes K-pop Hot 100 crossovers)
     "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",  # BBC arts
     "https://consequence.net/feed/",  # indie/festival coverage
     "https://www.dazeddigital.com/rss",  # youth culture + fashion

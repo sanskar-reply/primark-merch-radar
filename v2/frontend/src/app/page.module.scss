@@ -1,0 +1,466 @@
+@use "../styles/variables" as *;
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: $color-background;
+}
+
+// ── Header ─────────────────────────────────────
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $space-4 $space-6;
+  border-bottom: 1px solid $color-border;
+  background: $color-surface;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.headerLeft,
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: $space-4;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+}
+
+.logoMark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: $color-primark-red;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.logoTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: $color-text-primary;
+  line-height: 1.2;
+}
+
+.logoSub {
+  font-size: 11px;
+  color: $color-text-secondary;
+  line-height: 1;
+}
+
+.refreshTime {
+  font-size: 12px;
+  color: $color-text-muted;
+}
+
+.addTrendBtn {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+    border-color: #009BCB;
+    color: #009BCB;
+  }
+}
+
+.backfillBtn {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-muted;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:not(:disabled):hover {
+    border-color: $color-watch;
+    color: $color-watch;
+  }
+}
+
+.previewBtn {
+  padding: $space-2 $space-4;
+  background: none;
+  border: 1px solid $color-border;
+  border-radius: $radius-badge;
+  color: $color-text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:not(:disabled):hover {
+    border-color: $color-accent;
+    color: $color-accent;
+  }
+}
+
+.refreshBtn {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-4;
+  background: $color-accent;
+  color: #fff;
+  border-radius: $radius-badge;
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity $transition-fast;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:not(:disabled):hover {
+    opacity: 0.9;
+  }
+}
+
+.refreshIcon {
+  font-size: 16px;
+}
+
+.spinnerIcon {
+  display: inline-block;
+  font-size: 14px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// ── Banners ────────────────────────────────────
+.infoBanner {
+  background: rgba($color-watch, 0.08);
+  border-bottom: 1px solid rgba($color-watch, 0.25);
+  color: $color-watch;
+  padding: $space-3 $space-6;
+  font-size: 13px;
+}
+
+.errorBanner {
+  background: rgba($color-remove, 0.1);
+  border-bottom: 1px solid rgba($color-remove, 0.3);
+  color: $color-remove;
+  padding: $space-3 $space-6;
+  font-size: 13px;
+}
+
+// ── Region tabs ────────────────────────────────
+.regionTabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid $color-border;
+  background: $color-surface;
+  padding: 0 $space-6;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.regionTab {
+  padding: $space-3 $space-4;
+  font-size: 13px;
+  font-weight: 500;
+  color: $color-text-secondary;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+  transition: color $transition-fast, border-color $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+
+  &.activeTab {
+    color: $color-text-primary;
+    border-bottom-color: $color-accent;
+    font-weight: 600;
+  }
+}
+
+// ── Body layout ────────────────────────────────
+.body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+// ── Sidebar ────────────────────────────────────
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  border-right: 1px solid $color-border;
+  padding: $space-6 $space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $space-6;
+  overflow-y: auto;
+}
+
+.sidebarSection {
+  display: flex;
+  flex-direction: column;
+  gap: $space-2;
+}
+
+.sidebarLabel {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: $color-text-muted;
+  margin-bottom: $space-1;
+}
+
+.filterGroup {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+}
+
+.filterBtn {
+  width: 100%;
+  text-align: left;
+  padding: $space-2 $space-3;
+  border-radius: $radius-badge;
+  font-size: 12px;
+  font-weight: 600;
+  color: $color-text-secondary;
+  transition: background $transition-fast, color $transition-fast;
+
+  &:hover {
+    background: $color-surface-raised;
+  }
+
+  &.active {
+    background: $color-surface-raised;
+    color: $color-text-primary;
+  }
+
+  &.buy.active {
+    color: $color-buy;
+    background: rgba($color-buy, 0.1);
+  }
+
+  &.watch.active {
+    color: $color-watch;
+    background: rgba($color-watch, 0.1);
+  }
+
+  &.remove.active {
+    color: $color-remove;
+    background: rgba($color-remove, 0.1);
+  }
+}
+
+.checkLabel {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  font-size: 12px;
+  color: $color-text-secondary;
+  cursor: pointer;
+  padding: $space-1 $space-3;
+
+  input {
+    accent-color: $color-accent;
+  }
+}
+
+.clusterBtn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $space-2 $space-3;
+  border-radius: $radius-badge;
+  font-size: 12px;
+  color: $color-text-secondary;
+  transition: background $transition-fast;
+
+  &:hover {
+    background: $color-surface-raised;
+  }
+
+  &.active {
+    background: rgba($color-accent, 0.1);
+    color: $color-accent;
+  }
+}
+
+.clusterCount {
+  font-size: 10px;
+  background: $color-surface-raised;
+  border-radius: $radius-pill;
+  padding: 1px 6px;
+  color: $color-text-muted;
+}
+
+.sidebarStats {
+  margin-top: auto;
+  padding-top: $space-4;
+  border-top: 1px solid $color-border;
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+}
+
+.miniStat {
+  font-size: 11px;
+  color: $color-text-muted;
+
+  span {
+    font-weight: 700;
+    color: $color-text-secondary;
+    font-family: $font-mono;
+  }
+}
+
+// ── Main content ───────────────────────────────
+.main {
+  flex: 1;
+  padding: $space-6;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: $space-6;
+}
+
+.searchBar {
+  display: flex;
+  align-items: center;
+  gap: $space-4;
+}
+
+.searchInput {
+  flex: 1;
+  max-width: 360px;
+  padding: $space-2 $space-4;
+  background: $color-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius-pill;
+  color: $color-text-primary;
+  font-size: 13px;
+  outline: none;
+  transition: border-color $transition-fast;
+
+  &::placeholder {
+    color: $color-text-muted;
+  }
+
+  &:focus {
+    border-color: $color-accent;
+  }
+}
+
+.resultCount {
+  font-size: 12px;
+  color: $color-text-muted;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.sectionTitle {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: $color-text-secondary;
+}
+
+.sectionCount {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: $font-mono;
+  color: $color-text-muted;
+  background: $color-surface-raised;
+  border-radius: $radius-pill;
+  padding: 1px 6px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: $space-4;
+}
+
+.skeletonCard {
+  height: 140px;
+  border-radius: $radius-card;
+}
+
+// ── Empty states ───────────────────────────────
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space-3;
+  padding: $space-12 $space-6;
+  text-align: center;
+}
+
+.emptyIcon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.emptyTitle {
+  font-size: 18px;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.emptyBody {
+  font-size: 14px;
+  color: $color-text-secondary;
+  max-width: 360px;
+  line-height: 1.5;
+}

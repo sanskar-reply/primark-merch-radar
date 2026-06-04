@@ -1,0 +1,50 @@
+// Recommendation colours
+$color-buy: #00c48c;
+$color-watch: #f5a623;
+$color-remove: #e8384f;
+$color-advisory: #f59e0b;
+
+// Surfaces
+$color-background: #0f1117;
+$color-surface: #1a1d24;
+$color-surface-raised: #22262f;
+$color-border: #2e3340;
+
+// Text
+$color-text-primary: #f2f4f7;
+$color-text-secondary: #8b92a5;
+$color-text-muted: #5a6175;
+
+// Brand
+$color-accent: #4b6efa;
+$color-primark-red: #dc2626;
+
+// Typography
+$font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+$font-mono: "JetBrains Mono", "Fira Code", "Courier New", monospace;
+
+// Spacing (8px base)
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+$space-6: 24px;
+$space-8: 32px;
+$space-12: 48px;
+
+// Radii
+$radius-card: 12px;
+$radius-badge: 6px;
+$radius-pill: 100px;
+
+// Shadows
+$shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+$shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.5);
+
+// Transitions
+$transition-fast: 150ms ease;
+$transition-base: 250ms ease;
+
+// Chart colours
+$chart-grid: rgba(255, 255, 255, 0.06);
+$chart-tooltip-bg: $color-surface-raised;
