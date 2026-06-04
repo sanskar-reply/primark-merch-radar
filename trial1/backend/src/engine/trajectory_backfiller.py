@@ -22,7 +22,7 @@ _TTL = 86400  # 24 hours — guard against repeated Apify runs
 
 
 def _history_key(slug: str) -> str:
-    return f"v2_social_history:{slug}"
+    return f"v3_social_history:{slug}"
 
 
 def _top_post_key(slug: str) -> str:

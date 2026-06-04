@@ -5,7 +5,14 @@ from src.collectors.google_trends import (
     get_trajectory_from_snapshots,
     record_snapshot,
 )
-from src.engine.scorer import calculate_slope, get_peak_info, get_recommendation
+from src.engine.scorer import (
+    blend_slopes,
+    calculate_slope,
+    get_peak_info,
+    get_recommendation,
+    recommendation_from_momentum,
+    social_buzz_slope,
+)
 from src.engine.trajectory_backfiller import get_social_history, get_top_post
 from src.models.trend import (
     SafetyAdvisory,
@@ -48,6 +55,7 @@ async def enrich_trend(
     sources: list[TrendSource],
     slug: str,
     regions: list[str] | None = None,
+    momentum_hint: str | None = None,
 ) -> Trend | None:
     try:
         current_score = _compute_signal_score(sources, regions or ["GB"])
@@ -66,24 +74,54 @@ async def enrich_trend(
         trajectory_scores = [p["score"] for p in history]
         trajectory = [TrajectoryPoint(week=p["week"], score=p["score"]) for p in history]
 
-        slope_4w = calculate_slope(trajectory_scores, min(4, len(trajectory_scores)))
-        slope_4w_prior = calculate_slope(trajectory_scores[-8:-4], 4) if len(trajectory_scores) >= 8 else 0.0
+        google_slope_4w = calculate_slope(trajectory_scores, min(4, len(trajectory_scores)))
 
         peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
         current_value = trajectory_scores[-1]
-
-        recommendation, confidence = get_recommendation(trajectory_scores, current_value, peak_value)
 
         raw_social = get_social_history(slug) or []
         social_history = [
             SocialWeekPoint(
                 week=p["week"],
                 instagram=p.get("instagram", 0),
+                instagram_likes=p.get("instagram_likes", 0),
+                instagram_comments=p.get("instagram_comments", 0),
                 tiktok=p.get("tiktok", 0),
+                tiktok_views=p.get("tiktok_views", 0),
+                tiktok_likes=p.get("tiktok_likes", 0),
+                tiktok_comments=p.get("tiktok_comments", 0),
                 youtube=p.get("youtube", 0),
             )
             for p in raw_social
         ]
+
+        # Normalise slope to score range so it's comparable across trends
+        score_range = max(peak_value, 1)
+        norm_google_slope = google_slope_4w / score_range
+
+        has_engagement = any(
+            p.instagram_likes + p.instagram_comments + p.tiktok_views + p.tiktok_likes
+            for p in social_history
+        )
+        if has_engagement:
+            buzz_slope = social_buzz_slope(raw_social, 4)
+            slope_4w = blend_slopes(norm_google_slope, buzz_slope)
+        else:
+            slope_4w = norm_google_slope
+
+        slope_4w_prior = (
+            calculate_slope(trajectory_scores[-8:-4], 4) / score_range
+            if len(trajectory_scores) >= 8
+            else 0.0
+        )
+
+        if len(trajectory_scores) < 4 and momentum_hint:
+            # Not enough weekly history for reliable slope-based scoring — use oracle hint.
+            recommendation, confidence = recommendation_from_momentum(momentum_hint)
+            slope_hint = {"breaking": 0.15, "rising": 0.08, "peaked": 0.02}
+            slope_4w = slope_hint.get(momentum_hint, 0.0)
+        else:
+            recommendation, confidence = get_recommendation(trajectory_scores, current_value, peak_value)
 
         raw_top = get_top_post(slug)
         top_post = TopPost(**raw_top) if raw_top else None
@@ -119,10 +157,13 @@ async def enrich_trend(
 
 async def enrich_all(
     artists: list[tuple[str, str, list[TrendSource], list[str]]],  # (name, slug, sources, regions)
+    momentum_hints: dict[str, str] | None = None,  # name_lower -> "breaking"|"rising"|"peaked"
 ) -> list[Trend]:
+    hints = momentum_hints or {}
     enriched: list[Trend] = []
     for name, slug, sources, regions in artists:
-        trend = await enrich_trend(name, sources, slug, regions)
+        hint = hints.get(name.lower())
+        trend = await enrich_trend(name, sources, slug, regions, momentum_hint=hint)
         if trend is not None:
             enriched.append(trend)
     return enriched

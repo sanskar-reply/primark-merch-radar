@@ -63,29 +63,59 @@ export default function TrendDetail({ trend }: Props) {
 
       <div className={styles.statsGrid}>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>4-week slope</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="Google Trends slope over 4 weeks (0–100 scale). Above +2 = BUY signal."
+          >
+            4-week slope
+          </span>
           <span className={styles.statValue} style={{ color: trend.slope_4w > 0 ? "var(--color-buy)" : trend.slope_4w < 0 ? "var(--color-remove)" : undefined }}>
             {trend.slope_4w > 0 ? "+" : ""}{round1(trend.slope_4w)}
           </span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Prior 4w slope</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="Slope for the preceding 4-week window. Compare to current slope to see if momentum is accelerating or fading."
+          >
+            Prior 4w slope
+          </span>
           <span className={styles.statValue}>{round1(trend.slope_4w_prior)}</span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Peak score</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="Highest Google Trends score in the last 12 months (0–100, relative scale)."
+          >
+            Peak score
+          </span>
           <span className={styles.statValue}>{trend.peak_value}</span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Weeks since peak</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="Weeks since peak score. 0 = peaking now. 4+ with negative slope = REMOVE."
+          >
+            Weeks since peak
+          </span>
           <span className={styles.statValue}>{trend.weeks_since_peak}</span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Current score</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="Google Trends score this week (0–100). Below peak = room to grow."
+          >
+            Current score
+          </span>
           <span className={styles.statValue}>{trend.current_value}</span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Confidence</span>
+          <span
+            className={`${styles.statLabel} ${styles.hasTooltip}`}
+            data-tooltip="How strongly data supports the recommendation. Based on slope steepness and number of agreeing sources."
+          >
+            Confidence
+          </span>
           <span className={styles.statValue}>{Math.round(trend.confidence * 100)}%</span>
         </div>
       </div>

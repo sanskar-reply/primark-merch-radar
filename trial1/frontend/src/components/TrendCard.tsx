@@ -31,7 +31,11 @@ export default function TrendCard({ trend }: Props) {
       </div>
 
       <div className={styles.spark}>
-        <SparkLine data={trend.trajectory} recommendation={trend.recommendation} />
+        <SparkLine
+          trajectory={trend.trajectory}
+          socialHistory={trend.social_history}
+          recommendation={trend.recommendation}
+        />
       </div>
 
       <div className={styles.footer}>

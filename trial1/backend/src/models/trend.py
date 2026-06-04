@@ -25,7 +25,12 @@ class TrajectoryPoint(BaseModel):
 class SocialWeekPoint(BaseModel):
     week: str  # YYYY-MM-DD (Monday)
     instagram: int = 0
+    instagram_likes: int = 0
+    instagram_comments: int = 0
     tiktok: int = 0
+    tiktok_views: int = 0
+    tiktok_likes: int = 0
+    tiktok_comments: int = 0
     youtube: int = 0
 
     @property

@@ -31,9 +31,8 @@ def _normalise_artist(raw: str) -> str:
 
 
 def get_trending_tiktok_music(country: str = "GB") -> list[dict]:
-    # clockworks~free-tiktok-scraper consistently returns FAILED on this account.
-    # Re-enable by removing this early return once a working actor is confirmed.
-    # return []
+    # clockworks~free-tiktok-scraper returns 403 on this account — disabled.
+    return []
 
     cache_key = f"tiktok_trending:{country}"  # noqa: F841 — unreachable, kept for reference
     cached = cache_get(cache_key)
@@ -114,11 +113,10 @@ def get_trending_tiktok_music(country: str = "GB") -> list[dict]:
 
 
 def search_tiktok_for_artist(artist: str) -> list[dict]:
-    """
-    Targeted TikTok search for a specific artist keyword from the oracle.
-    Searches by hashtag/keyword rather than trending category.
-    """
-    cache_key = f"tiktok_search:{artist.lower()}"
+    # clockworks~free-tiktok-scraper returns 403 on this account — disabled.
+    return []
+
+    cache_key = f"tiktok_search:{artist.lower()}"  # noqa: F841
     cached = cache_get(cache_key)
     if cached is not None:
         return cached

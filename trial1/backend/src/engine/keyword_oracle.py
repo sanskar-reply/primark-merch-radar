@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime, timezone
 
 from src.cache import cache_get, cache_set
 from src.engine import llm
@@ -258,3 +259,118 @@ Zwróć [] jeśli nic nie kwalifikuje."""
 
     cache_set(cache_key, all_keywords, ttl_seconds=3600)
     return all_keywords
+
+
+_WEB_ORACLE_REGIONS = {
+    "GB": {
+        "desc": "UK",
+        "lang": "English",
+        "context": (
+            "UK pop culture, music press (NME, Dazed, Crack), UK TikTok trends, "
+            "BBC Radio 1, UK festival lineups. Artists crossing over into mainstream UK hype."
+        ),
+    },
+    "ES": {
+        "desc": "Spain",
+        "lang": "Spanish",
+        "context": (
+            "Spain + Latin America crossover. Spanish charts, reggaeton, trap español, "
+            "Madrid/Barcelona scene. Latin global moments relevant to Spanish consumers."
+        ),
+    },
+    "FR": {
+        "desc": "France",
+        "lang": "French",
+        "context": (
+            "French pop culture, rap français, afrotrap, Paris fashion-music crossover, "
+            "French festivals, Francophone artists."
+        ),
+    },
+    "PL": {
+        "desc": "Poland",
+        "lang": "Polish",
+        "context": (
+            "Polish music scene: rap, pop, indie. Polish festivals (Opener, Męskie Granie). "
+            "Global acts with strong Polish fanbases. Eurovision relevance."
+        ),
+    },
+}
+
+
+async def web_search_oracle(regions: list[str]) -> list[tuple[str, str, str]]:
+    """
+    Live web research oracle — uses Gemini with Google Search grounding to find
+    what's genuinely trending in music/culture RIGHT NOW, unconstrained by RSS feeds.
+
+    Returns list of (name, geo, momentum_hint) where momentum_hint is one of:
+    "breaking" | "rising" | "peaked" — used to bootstrap the trajectory recommendation.
+
+    Results are cached for 1 hour since search grounding is expensive and rate-limited.
+    """
+    today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+    cache_key = f"web_oracle:{today}:{'_'.join(sorted(regions))}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    region_descriptions = ", ".join(f"{r} ({_WEB_ORACLE_REGIONS.get(r, {}).get('desc', r)})" for r in regions)
+
+    # Build per-region context lines
+    context_lines = "\n".join(
+        f"- {r}: {_WEB_ORACLE_REGIONS.get(r, {}).get('context', '')}" for r in regions if r in _WEB_ORACLE_REGIONS
+    )
+
+    prompt = f"""Today is {today}. You are a music and youth culture trend analyst for Primark, a global high-street retailer.
+
+Your task: search the web RIGHT NOW and identify the top music/culture trends with merchandise potential across these markets: {region_descriptions}.
+
+For each market, research:
+1. What music artists are BREAKING or RISING this week? (new releases, viral moments, tours announced)
+2. What music festivals or cultural events are generating buzz in the next 3 months?
+3. What aesthetic or lifestyle trends are emerging from music culture? (e.g. tour aesthetics, genre revivals)
+4. Any globally big cultural moments tied to music? (soundtracks, brand collabs, sport × music crossovers)
+
+Cultural context per market:
+{context_lines}
+
+Be specific and current — search for what happened THIS WEEK, not last year. Include:
+- Artists with NEW releases, announcements, or viral moments this week
+- Events with ANNOUNCED lineups generating fan excitement
+- Trends with GROWING social media presence right now
+
+For each trend, assess momentum:
+- "breaking": exploded this week, very new signal
+- "rising": been building for 2-4 weeks, still climbing
+- "peaked": was big, now plateauing or declining
+
+Return JSON array only — names in English:
+[
+  {{"name": "Canonical English Name", "geo": "XX", "type": "artist|festival|aesthetic|genre", "momentum": "breaking|rising|peaked", "why": "1-sentence reason citing source"}}
+]
+
+Return 5-8 items per market (total {len(regions) * 6} items approx). Only include items with genuine merchandise potential for a high-street retailer."""
+
+    try:
+        raw = llm.complete_with_search(prompt)
+        items: list[dict] = json.loads(raw)
+        results: list[tuple[str, str, str]] = []
+        valid_geos = set(regions)
+        for item in items:
+            name = item.get("name", "").strip()
+            geo = (item.get("geo") or "").upper().strip()
+            momentum = item.get("momentum", "rising")
+            why = item.get("why", "")
+            if name and geo in valid_geos:
+                results.append((name, geo, momentum))
+                if why:
+                    logger.info("Web oracle [%s/%s]: %s — %s", geo, momentum, name, why)
+        logger.info(
+            "Web oracle returned %d trends across %s",
+            len(results),
+            regions,
+        )
+        cache_set(cache_key, results, ttl_seconds=3600)
+        return results
+    except Exception as e:
+        logger.error("Web search oracle failed: %s", e)
+        return []

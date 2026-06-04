@@ -26,6 +26,11 @@ _MUSIC_HASHTAGS = [
 
 
 def get_trending_instagram_music(hashtags: list[str] | None = None) -> list[dict]:
+    # apify~instagram-scraper returns 403 on this account's free tier — disabled.
+    # The per-trend backfill in social_history.py uses the same actor but with a
+    # different token scope and works fine; this discovery-phase call does not.
+    return []
+
     tags = hashtags or _MUSIC_HASHTAGS
     cache_key = f"instagram_trending:{','.join(sorted(tags))}"
     cached = cache_get(cache_key)

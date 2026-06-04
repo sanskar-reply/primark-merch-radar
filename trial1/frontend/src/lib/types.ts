@@ -14,7 +14,12 @@ export interface TrajectoryPoint {
 export interface SocialWeekPoint {
   week: string;
   instagram: number;
+  instagram_likes: number;
+  instagram_comments: number;
   tiktok: number;
+  tiktok_views: number;
+  tiktok_likes: number;
+  tiktok_comments: number;
   youtube: number;
 }
 

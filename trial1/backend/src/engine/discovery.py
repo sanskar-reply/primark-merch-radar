@@ -21,14 +21,19 @@ from src.engine.clusterer import (
     cluster_unknown_trends,
 )
 from src.engine.enricher import enrich_all
-from src.engine.keyword_oracle import extract_music_keywords, extract_regional_keywords
+from src.engine.keyword_oracle import (
+    extract_music_keywords,
+    extract_regional_keywords,
+    web_search_oracle,
+)
 from src.engine.safety_filter import apply_safety_filter
 from src.engine.trajectory_backfiller import backfill_all
 from src.models.trend import DashboardResponse, RawSignal, TrendSource
 
 logger = logging.getLogger(__name__)
 
-MAX_TRENDS = int(os.getenv("MAX_TRENDS_PER_RUN", "8"))
+_TRENDS_PER_REGION = int(os.getenv("TRENDS_PER_REGION", "5"))
+_GLOBAL_EXTRA = int(os.getenv("GLOBAL_EXTRA_TRENDS", "5"))  # extra cross-market trends for "All" view
 _ALL_REGIONS = ["GB", "ES", "FR", "PL"]
 
 
@@ -89,28 +94,42 @@ async def run_discovery(region: str | None = None) -> DashboardResponse:
         len(x_posts),
     )
 
-    # Run oracles in parallel — RSS oracle skipped if not GB run
-    tasks_to_gather = [extract_regional_keywords(google_terms, chart_signals)]
+    # Run oracles in parallel:
+    # (a) regional keyword oracle (Google Trends + Apple Charts)
+    # (b) web search oracle (Gemini + live Google Search grounding)
+    # (c) RSS/X oracle if GB is in scope
+    oracle_tasks: list = [
+        extract_regional_keywords(google_terms, chart_signals),
+        web_search_oracle(regions),
+    ]
     if x_posts:
-        tasks_to_gather.append(extract_music_keywords(x_posts))
+        oracle_tasks.append(extract_music_keywords(x_posts))
 
-    oracle_results = await asyncio.gather(*tasks_to_gather)
+    oracle_results = await asyncio.gather(*oracle_tasks)
     regional_keywords: list[tuple[str, str]] = oracle_results[0]
-    rss_keywords: list[tuple[str, str]] = oracle_results[1] if len(oracle_results) > 1 else []
+    # web oracle returns (name, geo, momentum_hint) — split momentum hints into a separate map
+    web_oracle_raw: list[tuple[str, str, str]] = oracle_results[1]
+    rss_keywords: list[tuple[str, str]] = oracle_results[2] if len(oracle_results) > 2 else []
 
-    # Combine — regional keywords first (more market-specific), RSS second
-    # Deduplicate by name (case-insensitive), keep first occurrence
+    web_keywords: list[tuple[str, str]] = [(name, geo) for name, geo, _ in web_oracle_raw]
+    # momentum_hints: name_lower -> "breaking" | "rising" | "peaked"
+    momentum_hints: dict[str, str] = {name.lower(): m for name, _, m in web_oracle_raw}
+
+    # Combine — web oracle first (most current), regional second, RSS third
     seen: set[str] = set()
     oracle_keywords: list[tuple[str, str]] = []
-    for name, geo in list(regional_keywords) + list(rss_keywords):
+    for name, geo in list(web_keywords) + list(regional_keywords) + list(rss_keywords):
         key = name.lower()
         if key not in seen:
             seen.add(key)
             oracle_keywords.append((name, geo))
 
     logger.info(
-        "Keyword oracle returned %d trends: %s",
+        "Keyword oracle returned %d trends (web:%d regional:%d rss:%d): %s",
         len(oracle_keywords),
+        len(web_keywords),
+        len(regional_keywords),
+        len(rss_keywords),
         [n for n, _ in oracle_keywords[:8]],
     )
 
@@ -224,7 +243,10 @@ async def run_discovery(region: str | None = None) -> DashboardResponse:
     logger.info("Collected %d raw signals total", len(raw_signals))
 
     # ── Phase 4: Classify — deduplicate + confirm music/culture trends ────────
-    classified = await classify_music_artists(raw_signals, max_results=MAX_TRENDS)
+    # Allow enough candidates so each region can have _TRENDS_PER_REGION,
+    # plus a buffer of _GLOBAL_EXTRA for cross-market trends in the "All" view.
+    max_trends = len(regions) * _TRENDS_PER_REGION + _GLOBAL_EXTRA
+    classified = await classify_music_artists(raw_signals, max_results=max_trends)
     total_classified = len(classified)
     logger.info("Classified %d music/culture trends", total_classified)
 
@@ -239,7 +261,9 @@ async def run_discovery(region: str | None = None) -> DashboardResponse:
         )
 
     # ── Phase 5: Enrich ───────────────────────────────────────────────────────
-    enriched = await enrich_all(classified)
+    # Pass momentum hints so the enricher can bootstrap BUY/REMOVE when there's
+    # only 1 trajectory snapshot and slope would otherwise always be 0.
+    enriched = await enrich_all(classified, momentum_hints=momentum_hints)
     logger.info("Enriched %d trends", len(enriched))
 
     # ── Phase 5b: Related queries (LLM batch) ────────────────────────────────
@@ -297,7 +321,7 @@ async def run_discovery(region: str | None = None) -> DashboardResponse:
         total_classified_music=total_classified,
     )
 
-    cache_set(_cache_key(region), response.model_dump(), ttl_seconds=14400)
+    cache_set(_cache_key(region), response.model_dump(), ttl_seconds=604800)
     logger.info("Discovery complete — %d trends saved to cache (region: %s)", len(enriched), region or "ALL")
 
     # Fire-and-forget: backfill social history in background (doesn't block the response)

@@ -88,9 +88,14 @@ async def classify_music_artists(
     merged = _merge_signals(raw_signals)
     top_merged = merged[:50]  # send top 50 for classification
 
-    names_for_llm = [name for name, _, _, _ in top_merged]
+    # Classify in batches of 25 to avoid truncating output tokens
+    _CLASSIFY_BATCH = 25
+    classified_names: list[str] = []
+    for batch_start in range(0, len(top_merged), _CLASSIFY_BATCH):
+        batch = top_merged[batch_start : batch_start + _CLASSIFY_BATCH]
+        names_for_llm = [name for name, _, _, _ in batch]
 
-    prompt = f"""You are a music and youth culture trend analyst for a UK high-street retailer.
+        prompt = f"""You are a music and youth culture trend analyst for a UK high-street retailer.
 
 From the list below, identify items that are relevant to music culture and would drive merchandise demand.
 Include:
@@ -110,33 +115,36 @@ Return a JSON array of canonical names only (no explanations):
 
 If no items qualify, return: []"""
 
-    try:
-        raw = llm.complete(prompt, fast=True)
-        classified_names: list[str] = json.loads(raw)
-        classified_lower = {n.lower() for n in classified_names}
+        try:
+            raw = llm.complete(prompt, fast=True)
+            classified_names.extend(json.loads(raw))
+        except Exception as e:
+            logger.error("LLM classification batch failed: %s", e)
 
-        results: list[tuple[str, str, list[TrendSource], list[str]]] = []
-        for canonical, sources, _, regions in top_merged:
-            if canonical in classified_lower or any(
-                fuzz.token_sort_ratio(canonical, c.lower()) >= _FUZZY_MERGE_THRESHOLD for c in classified_lower
-            ):
-                display_name = next(
-                    (n for n in classified_names if n.lower() == canonical),
-                    canonical.title(),
-                )
-                slug = re.sub(r"[^a-z0-9]+", "_", canonical).strip("_")
-                results.append((display_name, slug, sources, regions))
-                if len(results) >= max_results:
-                    break
+    classified_lower = {n.lower() for n in classified_names}
 
-        return results
+    results: list[tuple[str, str, list[TrendSource], list[str]]] = []
+    for canonical, sources, _, regions in top_merged:
+        if canonical in classified_lower or any(
+            fuzz.token_sort_ratio(canonical, c.lower()) >= _FUZZY_MERGE_THRESHOLD for c in classified_lower
+        ):
+            display_name = next(
+                (n for n in classified_names if n.lower() == canonical),
+                canonical.title(),
+            )
+            slug = re.sub(r"[^a-z0-9]+", "_", canonical).strip("_")
+            results.append((display_name, slug, sources, regions))
+            if len(results) >= max_results:
+                break
 
-    except Exception as e:
-        logger.error("LLM classification failed: %s", e)
+    if not results:
+        logger.warning("Classification returned no results — falling back to top merged")
         return [
             (name.title(), re.sub(r"[^a-z0-9]+", "_", name).strip("_"), sources, regions)
             for name, sources, _, regions in top_merged[:max_results]
         ]
+
+    return results
 
 
 async def generate_related_queries_batch(
@@ -144,12 +152,18 @@ async def generate_related_queries_batch(
 ) -> dict[str, dict[str, list[str]]]:
     """
     Batch-generate related search queries for a list of trend names.
+    Processes in chunks of 10 to avoid output token truncation.
     Returns {name_lower: {"rising": [...], "top": [...]}}
     """
     if not names:
         return {}
 
-    prompt = f"""You are a trend analyst for a UK high-street retailer.
+    result: dict[str, dict[str, list[str]]] = {}
+    _CHUNK = 10
+
+    for i in range(0, len(names), _CHUNK):
+        chunk = names[i : i + _CHUNK]
+        prompt = f"""You are a trend analyst for a UK high-street retailer.
 For each music/culture trend below, list the top search queries people associate with it.
 
 Return JSON in this exact format:
@@ -167,23 +181,22 @@ Each trend should have 3-6 rising queries and 3-6 top queries.
 Rising queries: things people are newly searching (merch, tour dates, collabs, aesthetics).
 Top queries: the most common/established searches for this trend.
 
-Trends: {json.dumps(names)}"""
+Trends: {json.dumps(chunk)}"""
 
-    try:
-        raw = llm.complete(prompt, fast=True)
-        data = json.loads(raw)
-        result: dict[str, dict[str, list[str]]] = {}
-        for entry in data.get("trends", []):
-            key = entry.get("name", "").lower()
-            if key:
-                result[key] = {
-                    "rising": entry.get("rising", []),
-                    "top": entry.get("top", []),
-                }
-        return result
-    except Exception as e:
-        logger.warning("Batch related queries failed: %s", e)
-        return {}
+        try:
+            raw = llm.complete(prompt, fast=True)
+            data = json.loads(raw)
+            for entry in data.get("trends", []):
+                key = entry.get("name", "").lower()
+                if key:
+                    result[key] = {
+                        "rising": entry.get("rising", []),
+                        "top": entry.get("top", []),
+                    }
+        except Exception as e:
+            logger.warning("Related queries chunk %d failed: %s", i // _CHUNK, e)
+
+    return result
 
 
 async def generate_summaries(trends_data: list[dict]) -> dict[str, str]:

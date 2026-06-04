@@ -85,11 +85,49 @@ def _gemini_complete(prompt: str, *, fast: bool) -> str:
         model=model_name,
         contents=prompt,
         config=types.GenerateContentConfig(
-            max_output_tokens=4096,
+            max_output_tokens=8192,
             response_mime_type="application/json",
         ),
     )
     return _clean_json(response.text or "")
+
+
+def complete_with_search(prompt: str) -> str:
+    """
+    Run a prompt with live Google Search grounding.
+    Always uses Gemini regardless of USE_GEMINI setting — search grounding
+    is a Gemini feature. Falls back to regular complete() if no GEMINI_API_KEY.
+    """
+    from google import genai
+    from google.genai import types
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        logger.warning("GEMINI_API_KEY not set — falling back to ungrounded LLM for web oracle")
+        return complete(prompt, fast=True)
+
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+        ),
+    )
+
+    text = response.text or ""
+
+    # Log source citations so they're visible in server logs
+    try:
+        if response.candidates and response.candidates[0].grounding_metadata:
+            chunks = response.candidates[0].grounding_metadata.grounding_chunks or []
+            sources = [c.web.uri for c in chunks if getattr(c, "web", None) and c.web.uri]
+            if sources:
+                logger.info("Web search oracle cited sources: %s", sources[:8])
+    except Exception:
+        pass
+
+    return _clean_json(text)
 
 
 def provider_name() -> str:

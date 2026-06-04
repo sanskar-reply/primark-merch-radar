@@ -47,7 +47,6 @@
   gap: 1px;
   background: $color-border;
   border-radius: $radius-card;
-  overflow: hidden;
 }
 
 .stat {
@@ -56,6 +55,11 @@
   gap: $space-1;
   padding: $space-4;
   background: $color-surface;
+
+  &:first-child { border-top-left-radius: $radius-card; }
+  &:nth-child(3) { border-top-right-radius: $radius-card; }
+  &:nth-child(4) { border-bottom-left-radius: $radius-card; }
+  &:last-child { border-bottom-right-radius: $radius-card; }
 }
 
 .statLabel {
@@ -64,6 +68,41 @@
   letter-spacing: 0.06em;
   color: $color-text-secondary;
   font-weight: 500;
+}
+
+.hasTooltip {
+  position: relative;
+  cursor: help;
+  text-decoration: underline dotted rgba($color-text-secondary, 0.5);
+  text-underline-offset: 2px;
+
+  &::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 220px;
+    padding: 8px 10px;
+    background: $color-surface-raised;
+    border: 1px solid $color-border;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: $color-text-primary;
+    text-transform: none;
+    letter-spacing: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    z-index: 10;
+    white-space: normal;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
 }
 
 .statValue {
