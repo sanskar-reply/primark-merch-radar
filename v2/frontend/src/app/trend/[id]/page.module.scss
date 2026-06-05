@@ -24,7 +24,7 @@
   flex-shrink: 0;
 
   &:hover {
-    color: $color-text-primary;
+    color: $color-accent;
   }
 }
 
@@ -38,11 +38,92 @@
 }
 
 .main {
-  max-width: 800px;
+  max-width: 860px;
   margin: 0 auto;
   padding: $space-8 $space-6;
+  display: flex;
+  flex-direction: column;
+  gap: $space-8;
 }
 
+// ── Trend hero ─────────────────────────────────
+.trendHero {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+}
+
+.trendHeroMeta {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.buyPill {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: $color-buy;
+  border-radius: $radius-pill;
+  padding: 3px $space-3;
+}
+
+.watchPill {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: $color-watch;
+  border-radius: $radius-pill;
+  padding: 3px $space-3;
+}
+
+.clusterPill {
+  font-size: 11px;
+  font-weight: 600;
+  color: $color-accent;
+  background: rgba($color-accent, 0.1);
+  border-radius: $radius-pill;
+  padding: 3px $space-3;
+}
+
+.trendName {
+  font-size: 36px;
+  font-weight: 800;
+  color: $color-text-primary;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.trendSummary {
+  font-size: 16px;
+  color: $color-text-secondary;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 640px;
+}
+
+// ── Data section ───────────────────────────────
+.dataSection {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+  padding-top: $space-4;
+  border-top: 1px solid $color-border;
+}
+
+.dataSectionLabel {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: $color-text-muted;
+  padding-left: $space-1;
+  border-left: 3px solid $color-border;
+}
+
+// ── Loading / error states ─────────────────────
 .loadingWrap {
   display: flex;
   flex-direction: column;
@@ -52,10 +133,12 @@
 .skeletonTitle {
   height: 40px;
   width: 280px;
+  border-radius: $radius-badge;
 }
 
 .skeletonBody {
   height: 80px;
+  border-radius: $radius-badge;
 }
 
 .skeletonChart {

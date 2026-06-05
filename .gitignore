@@ -29,9 +29,9 @@ wheels/
 .env
 .env.*
 
-# SQLite cache
-data/cache.db
-*.db
+# SQLite cache — track the live db so the team can share it
+# data/cache.db is committed; empty root-level cache.db is not
+cache.db
 
 # macOS
 .DS_Store
@@ -39,3 +39,6 @@ data/cache.db
 
 # Vercel
 .vercel
+
+*.pptx
+build_pptx.py

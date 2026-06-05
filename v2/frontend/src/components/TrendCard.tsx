@@ -5,12 +5,12 @@ import SafetyBadge from "./SafetyBadge";
 import SparkLine from "./SparkLine";
 import styles from "./TrendCard.module.scss";
 
-const SOURCE_ICONS: Record<string, string> = {
-  google_trends: "G",
-  youtube: "YT",
-  x: "𝕏",
-  tiktok: "TT",
-  instagram: "IG",
+const SOURCE_DOTS: Record<string, string> = {
+  google_trends: "#01abdd",
+  youtube: "#e8384f",
+  x: "#1a2030",
+  tiktok: "#1a2030",
+  instagram: "#f5a623",
 };
 
 const STALE_DAYS = 7;
@@ -28,6 +28,9 @@ interface Props {
 export default function TrendCard({ trend }: Props) {
   const daysMissing = daysSince(trend.last_seen_at);
   const isStale = daysMissing !== null && daysMissing >= STALE_DAYS;
+  const summaryExcerpt = trend.summary
+    ? trend.summary.split(".")[0].slice(0, 72)
+    : null;
 
   return (
     <Link
@@ -49,6 +52,10 @@ export default function TrendCard({ trend }: Props) {
         )}
       </div>
 
+      {summaryExcerpt && (
+        <p className={styles.summary}>{summaryExcerpt}</p>
+      )}
+
       <div className={styles.spark}>
         <SparkLine
           trajectory={trend.trajectory}
@@ -66,10 +73,13 @@ export default function TrendCard({ trend }: Props) {
             <span className={styles.staleLabel}>Not seen {daysMissing}d</span>
           )}
           <div className={styles.sources}>
-            {trend.sources.slice(0, 4).map((src) => (
-              <span key={src} className={styles.sourceChip} title={src}>
-                {SOURCE_ICONS[src] ?? src}
-              </span>
+            {trend.sources.slice(0, 5).map((src) => (
+              <span
+                key={src}
+                className={styles.sourceDot}
+                title={src.replace("_", " ")}
+                style={{ background: SOURCE_DOTS[src] ?? "#8a9aaa" }}
+              />
             ))}
           </div>
         </div>

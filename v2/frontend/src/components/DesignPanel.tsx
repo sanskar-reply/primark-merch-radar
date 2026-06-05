@@ -53,16 +53,16 @@ export default function DesignPanel({ trendId, trendName }: Props) {
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}>AI Design Mockups</h2>
+        <h2 className={styles.panelTitle}>Design Concepts</h2>
         <p className={styles.panelSub}>
-          Gemini-generated garment concepts for {trendName} — split by demographic
+          AI-generated garment briefs for {trendName} — Gen Z and Millennial demographics
         </p>
       </div>
 
       {!design && !loading && (
         <div className={styles.ctaWrap}>
           <button className={styles.generateBtn} onClick={handleGenerate}>
-            ✦ Generate Designs
+            ✦ Generate Design Concepts
           </button>
           {error && <p className={styles.errorMsg}>{error}</p>}
         </div>
@@ -117,7 +117,7 @@ export default function DesignPanel({ trendId, trendName }: Props) {
                 className={styles.techPackBtn}
                 onClick={() => setTechPack(activeTechPack)}
               >
-                View Tech Pack →
+                Get Brief →
               </button>
             </div>
           </div>

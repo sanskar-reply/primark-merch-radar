@@ -91,7 +91,7 @@
   }
 
   &:focus {
-    border-color: #009BCB;
+    border-color: $color-accent;
   }
 }
 
@@ -122,7 +122,7 @@
   width: 20px;
   height: 20px;
   border: 2px solid $color-border;
-  border-top-color: #009BCB;
+  border-top-color: $color-accent;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -168,7 +168,7 @@
 .submitBtn {
   flex: 2;
   padding: $space-3;
-  background: #009BCB;
+  background: $color-accent;
   border: none;
   border-radius: $radius-badge;
   color: #fff;

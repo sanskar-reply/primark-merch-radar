@@ -44,8 +44,33 @@ export default function TrendPageClient({ id }: { id: string }) {
 
         {trend && (
           <>
-            <TrendDetail trend={trend} />
+            {/* Hero name + summary */}
+            <div className={styles.trendHero}>
+              <div className={styles.trendHeroMeta}>
+                {trend.recommendation === "BUY" && (
+                  <span className={styles.buyPill}>BUY</span>
+                )}
+                {trend.recommendation === "WATCH" && (
+                  <span className={styles.watchPill}>WATCH</span>
+                )}
+                {trend.cluster && (
+                  <span className={styles.clusterPill}>{trend.cluster}</span>
+                )}
+              </div>
+              <h1 className={styles.trendName}>{trend.name}</h1>
+              {trend.summary && (
+                <p className={styles.trendSummary}>{trend.summary}</p>
+              )}
+            </div>
+
+            {/* Design panel — first, above the fold */}
             <DesignPanel trendId={trend.id} trendName={trend.name} />
+
+            {/* Data detail — below the fold, labelled as the evidence */}
+            <div className={styles.dataSection}>
+              <div className={styles.dataSectionLabel}>The data behind this</div>
+              <TrendDetail trend={trend} />
+            </div>
           </>
         )}
       </main>

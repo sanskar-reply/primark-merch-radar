@@ -15,6 +15,7 @@ import type {
   RefreshJob,
 } from "@/lib/types";
 import TrendCard from "@/components/TrendCard";
+import HeroCard from "@/components/HeroCard";
 import PreviewModal from "@/components/PreviewModal";
 import SubmitTrendModal from "@/components/SubmitTrendModal";
 import type { Trend } from "@/lib/types";
@@ -51,7 +52,6 @@ export default function DashboardPage() {
   const [recFilter, setRecFilter] = useState<RecFilter>("ALL");
   const [clusterFilter, setClusterFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [hideAdvisories, setHideAdvisories] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [showSubmit, setShowSubmit] = useState(false);
@@ -62,9 +62,7 @@ export default function DashboardPage() {
   const backfillPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const previewRegions =
-    regionTab === "ALL"
-      ? ["GB", "ES", "FR", "PL"]
-      : [regionTab];
+    regionTab === "ALL" ? ["GB", "ES", "FR", "PL"] : [regionTab];
 
   const handleRefreshStarted = (job: RefreshJob) => {
     if (!job.job_id) return;
@@ -187,7 +185,6 @@ export default function DashboardPage() {
   const filtered = trends.filter((t) => {
     if (recFilter !== "ALL" && t.recommendation !== recFilter) return false;
     if (clusterFilter && t.cluster !== clusterFilter) return false;
-    if (hideAdvisories && t.safety_advisory.flagged) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       if (!t.name.toLowerCase().includes(q)) return false;
@@ -195,7 +192,9 @@ export default function DashboardPage() {
     return true;
   });
 
-  const hotToday = filtered.filter((t) => t.recommendation === "BUY");
+  const buyTrends = filtered.filter((t) => t.recommendation === "BUY");
+  const heroTrend = buyTrends[0] ?? null;
+  const remainingBuy = buyTrends.slice(1);
   const mightBeRelevant = filtered.filter((t) => t.recommendation !== "BUY");
 
   const noData = !isLoading && !error && trends.length === 0;
@@ -218,10 +217,7 @@ export default function DashboardPage() {
               Updated {formatAge(data.refreshed_at)}
             </span>
           )}
-          <button
-            className={styles.addTrendBtn}
-            onClick={() => setShowSubmit(true)}
-          >
+          <button className={styles.addTrendBtn} onClick={() => setShowSubmit(true)}>
             + Add Trend
           </button>
           <button
@@ -276,163 +272,136 @@ export default function DashboardPage() {
         ))}
       </nav>
 
-      <div className={styles.body}>
-        <aside className={styles.sidebar}>
-          <div className={styles.sidebarSection}>
-            <div className={styles.sidebarLabel}>Signal</div>
-            <div className={styles.filterGroup}>
-              {(["ALL", "BUY", "WATCH", "REMOVE"] as RecFilter[]).map((r) => (
-                <button
-                  key={r}
-                  className={[
-                    styles.filterBtn,
-                    recFilter === r ? styles.active : "",
-                    r !== "ALL" ? styles[r.toLowerCase() as "buy" | "watch" | "remove"] : "",
-                  ].join(" ")}
-                  onClick={() => setRecFilter(r)}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-            <label className={styles.checkLabel}>
-              <input
-                type="checkbox"
-                checked={hideAdvisories}
-                onChange={(e) => setHideAdvisories(e.target.checked)}
-              />
-              Hide advisories
-            </label>
-          </div>
-
-          {clusters.length > 0 && (
-            <div className={styles.sidebarSection}>
-              <div className={styles.sidebarLabel}>Clusters</div>
+      <main className={styles.main}>
+        {/* Filter bar */}
+        <div className={styles.filterBar}>
+          <div className={styles.filterPills}>
+            {(["ALL", "BUY", "WATCH", "REMOVE"] as RecFilter[]).map((r) => (
               <button
-                className={`${styles.clusterBtn} ${clusterFilter === null ? styles.active : ""}`}
-                onClick={() => setClusterFilter(null)}
+                key={r}
+                className={[
+                  styles.filterPill,
+                  recFilter === r ? styles.activePill : "",
+                  r !== "ALL" ? styles[`pill${r}` as keyof typeof styles] : "",
+                ].join(" ")}
+                onClick={() => setRecFilter(r)}
               >
-                All clusters
+                {r === "ALL" ? "All signals" : r}
               </button>
-              {clusters.map((c) => (
-                <button
-                  key={c.id}
-                  className={`${styles.clusterBtn} ${clusterFilter === c.name ? styles.active : ""}`}
-                  onClick={() =>
-                    setClusterFilter(clusterFilter === c.name ? null : c.name)
-                  }
-                >
-                  {c.name}
-                  <span className={styles.clusterCount}>{c.trend_ids.length}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {data && (
-            <div className={styles.sidebarStats}>
-              <div className={styles.miniStat}>
-                <span>{data.total_classified_music}</span> artists found
-              </div>
-              <div className={styles.miniStat}>
-                <span>{data.trends.length}</span> enriched
-              </div>
-            </div>
-          )}
-        </aside>
-
-        <main className={styles.main}>
-          <div className={styles.searchBar}>
-            <input
-              className={styles.searchInput}
-              type="text"
-              placeholder="Search artists…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {filtered.length > 0 && (
-              <span className={styles.resultCount}>
-                {filtered.length} trend{filtered.length !== 1 ? "s" : ""}
-              </span>
+            ))}
+            {clusters.length > 0 && (
+              <>
+                <span className={styles.pillDivider} />
+                {clusters.map((c) => (
+                  <button
+                    key={c.id}
+                    className={`${styles.filterPill} ${clusterFilter === c.name ? styles.activeClusterPill : ""}`}
+                    onClick={() => setClusterFilter(clusterFilter === c.name ? null : c.name)}
+                  >
+                    {c.name}
+                    <span className={styles.pillCount}>{c.trend_ids.length}</span>
+                  </button>
+                ))}
+              </>
             )}
           </div>
+          <input
+            className={styles.searchInput}
+            type="text"
+            placeholder="Search artists…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {filtered.length > 0 && (
+            <span className={styles.resultCount}>
+              {filtered.length} trend{filtered.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
 
-          {isLoading && (
+        {isLoading && (
+          <div className={styles.grid}>
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div key={i} className={`${styles.skeletonCard} skeleton`} />
+            ))}
+          </div>
+        )}
+
+        {error && !isLoading && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyIcon}>⚡</div>
+            <div className={styles.emptyTitle}>No data yet</div>
+            <div className={styles.emptyBody}>
+              Click <strong>Refresh</strong> to run the first discovery. This takes 3–8 minutes.
+            </div>
+          </div>
+        )}
+
+        {noData && !refreshing && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyIcon}>🎵</div>
+            <div className={styles.emptyTitle}>Ready to discover</div>
+            <div className={styles.emptyBody}>
+              Click <strong>Refresh</strong> to run the discovery pipeline.
+            </div>
+          </div>
+        )}
+
+        {refreshing && trends.length === 0 && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyIcon}>⏳</div>
+            <div className={styles.emptyTitle}>Discovering trends…</div>
+            <div className={styles.emptyBody}>
+              Collecting from Google Trends, YouTube, Reddit, TikTok and Instagram. Takes 3–8 minutes.
+            </div>
+          </div>
+        )}
+
+        {/* Hero card — top BUY trend */}
+        {heroTrend && recFilter === "ALL" && !clusterFilter && !searchQuery && (
+          <HeroCard trend={heroTrend} />
+        )}
+
+        {/* Remaining BUY trends */}
+        {(recFilter !== "ALL" ? buyTrends : remainingBuy).length > 0 && (
+          <div className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <span className={styles.sectionTitle}>Hot topics today</span>
+              <span className={styles.sectionCount}>
+                {(recFilter !== "ALL" ? buyTrends : remainingBuy).length}
+              </span>
+            </div>
             <div className={styles.grid}>
-              {Array.from({ length: 9 }).map((_, i) => (
-                <div key={i} className={`${styles.skeletonCard} skeleton`} />
+              {(recFilter !== "ALL" ? buyTrends : remainingBuy).map((trend) => (
+                <TrendCard key={trend.id} trend={trend} />
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {error && !isLoading && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>⚡</div>
-              <div className={styles.emptyTitle}>No data yet</div>
-              <div className={styles.emptyBody}>
-                Click <strong>Refresh</strong> to run the first discovery. This takes 3–8 minutes.
-              </div>
+        {mightBeRelevant.length > 0 && (
+          <div className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <span className={styles.sectionTitle}>Might be relevant</span>
+              <span className={styles.sectionCount}>{mightBeRelevant.length}</span>
             </div>
-          )}
+            <div className={styles.grid}>
+              {mightBeRelevant.map((trend) => (
+                <TrendCard key={trend.id} trend={trend} />
+              ))}
+            </div>
+          </div>
+        )}
 
-          {noData && !refreshing && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>🎵</div>
-              <div className={styles.emptyTitle}>Ready to discover</div>
-              <div className={styles.emptyBody}>
-                Click <strong>Refresh</strong> to run the discovery pipeline.
-              </div>
+        {!isLoading && !error && trends.length > 0 && filtered.length === 0 && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyTitle}>No matches</div>
+            <div className={styles.emptyBody}>
+              Try adjusting your filters or search.
             </div>
-          )}
-
-          {refreshing && trends.length === 0 && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>⏳</div>
-              <div className={styles.emptyTitle}>Discovering trends…</div>
-              <div className={styles.emptyBody}>
-                Collecting from Google Trends, YouTube, Reddit, TikTok and Instagram. Takes 3–8 minutes.
-              </div>
-            </div>
-          )}
-
-          {hotToday.length > 0 && (
-            <div className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <span className={styles.sectionTitle}>Hot topics today</span>
-                <span className={styles.sectionCount}>{hotToday.length}</span>
-              </div>
-              <div className={styles.grid}>
-                {hotToday.map((trend) => (
-                  <TrendCard key={trend.id} trend={trend} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {mightBeRelevant.length > 0 && (
-            <div className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <span className={styles.sectionTitle}>Might be relevant</span>
-                <span className={styles.sectionCount}>{mightBeRelevant.length}</span>
-              </div>
-              <div className={styles.grid}>
-                {mightBeRelevant.map((trend) => (
-                  <TrendCard key={trend.id} trend={trend} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!isLoading && !error && trends.length > 0 && filtered.length === 0 && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyTitle}>No matches</div>
-              <div className={styles.emptyBody}>
-                Try adjusting your filters or search.
-              </div>
-            </div>
-          )}
-        </main>
-      </div>
+          </div>
+        )}
+      </main>
 
       {showSubmit && (
         <SubmitTrendModal

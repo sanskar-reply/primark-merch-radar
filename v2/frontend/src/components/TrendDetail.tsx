@@ -81,11 +81,11 @@ export default function TrendDetail({ trend }: Props) {
         <div className={styles.stat}>
           <span
             className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="% change for the prior 4-week window. Compare to current to see if momentum is accelerating or fading."
+            data-tooltip="Buzz score this week. Below peak = room to grow."
           >
-            Prior 4w momentum
+            Current score
           </span>
-          <span className={styles.statValue}>{fmtMomentum(trend.slope_4w_prior)}</span>
+          <span className={styles.statValue}>{trend.current_value.toLocaleString()}</span>
         </div>
         <div className={styles.stat}>
           <span
@@ -94,34 +94,7 @@ export default function TrendDetail({ trend }: Props) {
           >
             Peak score
           </span>
-          <span className={styles.statValue}>{trend.peak_value}</span>
-        </div>
-        <div className={styles.stat}>
-          <span
-            className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Weeks since peak score. 0 = peaking now. 4+ with negative slope = REMOVE."
-          >
-            Weeks since peak
-          </span>
-          <span className={styles.statValue}>{trend.weeks_since_peak}</span>
-        </div>
-        <div className={styles.stat}>
-          <span
-            className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="Buzz score this week. Below peak = room to grow."
-          >
-            Current score
-          </span>
-          <span className={styles.statValue}>{trend.current_value}</span>
-        </div>
-        <div className={styles.stat}>
-          <span
-            className={`${styles.statLabel} ${styles.hasTooltip}`}
-            data-tooltip="60% signal strength (how sharp the momentum change is) + 40% data coverage (weeks with engagement data). More data = higher confidence."
-          >
-            Confidence
-          </span>
-          <span className={styles.statValue}>{Math.round(trend.confidence * 100)}%</span>
+          <span className={styles.statValue}>{trend.peak_value.toLocaleString()}</span>
         </div>
       </div>
 

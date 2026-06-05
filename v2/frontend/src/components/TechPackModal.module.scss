@@ -39,7 +39,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #009BCB;
+  color: $color-accent;
   margin-bottom: $space-1;
 }
 
@@ -210,7 +210,7 @@
 .approveBtn {
   flex: 1;
   padding: $space-3 $space-4;
-  background: #009BCB;
+  background: $color-accent;
   border: none;
   border-radius: $radius-badge;
   color: #fff;
