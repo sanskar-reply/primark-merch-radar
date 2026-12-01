@@ -183,6 +183,57 @@
   to { transform: rotate(360deg); }
 }
 
+// ── M3 Indeterminate Linear Progress Bar ───────
+.progressWrap {
+  position: relative;
+  width: 100%;
+  background: var(--md-sys-color-primary-container);
+  overflow: hidden;
+}
+
+.progressTrack {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  background: var(--md-sys-color-primary-container);
+  overflow: hidden;
+}
+
+.progressBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: var(--md-sys-color-brand);
+  border-radius: 9999px;
+  animation: m3LinearIndeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.progressLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px $space-6;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-primary-container);
+}
+
+@keyframes m3LinearIndeterminate {
+  0% {
+    left: -40%;
+    width: 35%;
+  }
+  50% {
+    left: 35%;
+    width: 55%;
+  }
+  100% {
+    left: 100%;
+    width: 35%;
+  }
+}
+
 // ── Banners ────────────────────────────────────
 .infoBanner {
   background: var(--md-ext-watch-container);

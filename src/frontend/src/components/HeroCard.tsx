@@ -19,36 +19,60 @@ function toTitleCase(str: string): string {
     .join("_");
 }
 
-async function fetchArtistImage(name: string): Promise<string | null> {
-  // 1. Wikipedia REST summary (Title-Cased to avoid 404 on lowercase names)
+const PERSON_OR_CULTURE_RE =
+  /(singer|rapper|musician|band|artist|songwriter|dj|record producer|footballer|athlete|actor|actress|film|movie|television|series|video game|festival|fashion|aesthetic|subculture|duo|group)/i;
+
+const REJECT_WIKI_RE =
+  /(dog|breed|animal|mammal|plant|insect|municipality|village|river|disambiguation|chemical|element)/i;
+
+async function tryWikiSummary(title: string, requireCultureMatch: boolean): Promise<string | null> {
   try {
-    const wikiTitle = toTitleCase(name);
     const res = await fetch(
-      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wikiTitle)}`,
-      { signal: AbortSignal.timeout(4000) }
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
+      { signal: AbortSignal.timeout(3500) }
     );
-    if (res.ok) {
-      const data = await res.json();
-      const url = data?.originalimage?.source ?? data?.thumbnail?.source ?? null;
-      if (url) return url;
+    if (!res.ok) return null;
+    const data = await res.json();
+    const desc = `${data?.description ?? ""} ${data?.extract ?? ""}`;
+    if (data?.type === "disambiguation" || REJECT_WIKI_RE.test(data?.description ?? "")) {
+      return null;
     }
+    if (requireCultureMatch && !PERSON_OR_CULTURE_RE.test(desc)) {
+      return null;
+    }
+    return data?.originalimage?.source ?? data?.thumbnail?.source ?? null;
   } catch {
-    // fall through to iTunes
+    return null;
+  }
+}
+
+async function fetchArtistImage(name: string, vertical?: string): Promise<string | null> {
+  const base = toTitleCase(name);
+
+  // 1. Try disambiguated Wikipedia pages first for ambiguous names (e.g. Pitbull -> Pitbull_(rapper))
+  const direct = await tryWikiSummary(base, true);
+  if (direct) return direct;
+
+  for (const suffix of ["_(rapper)", "_(singer)", "_(musician)", "_(band)"]) {
+    const disambig = await tryWikiSummary(`${base}${suffix}`, false);
+    if (disambig) return disambig;
   }
 
-  // 2. iTunes Search API fallback (free, no key, reliable high-res music artwork)
-  try {
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=song&limit=1`,
-      { signal: AbortSignal.timeout(4000) }
-    );
-    if (res.ok) {
-      const data = await res.json();
-      const art: string | undefined = data?.results?.[0]?.artworkUrl100;
-      if (art) return art.replace("100x100bb", "600x600bb");
+  // 2. iTunes Search API fallback (safe music-domain artwork, never returns dogs/animals!)
+  if (!vertical || vertical === "Music") {
+    try {
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=song&limit=1`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const art: string | undefined = data?.results?.[0]?.artworkUrl100;
+        if (art) return art.replace("100x100bb", "600x600bb");
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
   return null;
@@ -65,19 +89,24 @@ export default function HeroCard({ trend }: Props) {
       return;
     }
     let cancelled = false;
-    fetchArtistImage(trend.name).then((url) => {
+    fetchArtistImage(trend.name, trend.vertical).then((url) => {
       if (!cancelled && url) setImgSrc(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [trend.name, trend.top_post?.image_url]);
+  }, [trend.name, trend.vertical, trend.top_post?.image_url]);
 
   const regionLabels: Record<string, string> = {
     GB: "🇬🇧 UK",
+    IE: "🇮🇪 Ireland",
     ES: "🇪🇸 Spain",
     FR: "🇫🇷 France",
     PL: "🇵🇱 Poland",
+    DE: "🇩🇪 Germany",
+    IT: "🇮🇹 Italy",
+    NL: "🇳🇱 Netherlands",
+    US: "🇺🇸 US",
   };
 
   return (
@@ -97,7 +126,7 @@ export default function HeroCard({ trend }: Props) {
             <ProvenanceBadge
               kind="ai"
               label="GEMINI RANKED"
-              title="Filtered, clustered, and summarized by Gemini 2.5 Flash"
+              title="Filtered, clustered, and summarized by Gemini 3.5 Flash Lite"
             />
             {trend.safety_advisory.flagged && (
               <SafetyBadge reason={trend.safety_advisory.reason} />

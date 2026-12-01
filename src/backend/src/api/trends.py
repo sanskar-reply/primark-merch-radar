@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 _ALL_REGIONS = ["GB", "ES", "FR", "PL"]
+_LOOKUP_REGIONS = ["GB", "IE", "ES", "FR", "PL", "DE", "IT", "NL", "US"]
 
 
 def _hydrate_trend(trend: Trend) -> Trend:
@@ -227,8 +228,8 @@ async def get_trends(region: str | None = Query(default=None)) -> DashboardRespo
 
 @router.get("/trends/{trend_id}", response_model=Trend)
 async def get_trend_detail(trend_id: str) -> Trend:
-    # Search global snapshot first, then each region snapshot
-    sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _ALL_REGIONS]
+    # Search global snapshot first, then every supported market snapshot
+    sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _LOOKUP_REGIONS]
     for cached in sources:
         if not cached:
             continue
@@ -376,7 +377,7 @@ async def get_trend_design(
             return TrendDesignResponse(**cached)
 
     # Look up the trend to get name/cluster/summary/regions
-    sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _ALL_REGIONS]
+    sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _LOOKUP_REGIONS]
     trend: Trend | None = None
     for src in sources:
         if not src:

@@ -307,6 +307,24 @@ export default function DashboardPage() {
         </div>
       </header>
 
+      {(refreshing || backfilling) && (
+        <div className={styles.progressWrap} role="progressbar" aria-busy="true">
+          <div className={styles.progressTrack}>
+            <div className={styles.progressBar} />
+          </div>
+          <div className={styles.progressLabel}>
+            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>
+              {refreshing ? "travel_explore" : "history"}
+            </span>
+            <span>
+              {refreshing
+                ? `Refreshing ${REGIONS.find((r) => r.code === regionTab)?.label ?? regionTab} (${DEMOGRAPHICS.find((d) => d.code === demographic)?.label ?? "All Ages"} · ${timeWindow}d) — scanning Google Trends, Apple Music, YouTube & Gemini Search Grounding…`
+                : "Backfilling 13-week YouTube video velocity across active trends…"}
+            </span>
+          </div>
+        </div>
+      )}
+
       {refreshError && (
         <div className={styles.errorBanner}>{refreshError}</div>
       )}
