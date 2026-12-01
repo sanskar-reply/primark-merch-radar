@@ -183,54 +183,74 @@
   to { transform: rotate(360deg); }
 }
 
-// ── M3 Indeterminate Linear Progress Bar ───────
-.progressWrap {
-  position: relative;
-  width: 100%;
-  background: var(--md-sys-color-primary-container);
+// ── M3 2.5px Hairline Progress Bar (flush on Top App Bar) ──
+.headerProgress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: color-mix(in srgb, var(--md-sys-color-brand) 18%, transparent);
   overflow: hidden;
+  pointer-events: none;
 }
 
-.progressTrack {
-  position: relative;
-  height: 4px;
-  width: 100%;
-  background: var(--md-sys-color-primary-container);
-  overflow: hidden;
-}
-
-.progressBar {
+.headerProgressBar {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 40%;
-  background: var(--md-sys-color-brand);
+  width: 38%;
   border-radius: 9999px;
-  animation: m3LinearIndeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  background: linear-gradient(90deg, var(--md-sys-color-brand), var(--md-sys-color-brand-soft));
+  animation: m3LinearIndeterminate 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.progressLabel {
-  display: flex;
+.floatingToast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px $space-6;
-  font-size: 12px;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  font-size: 13px;
   font-weight: 600;
-  color: var(--md-sys-color-on-primary-container);
+  box-shadow: var(--md-sys-elevation-3);
+  backdrop-filter: blur(8px);
+}
+
+.pulseDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--md-sys-color-brand-soft);
+  box-shadow: 0 0 0 0 rgba(127, 214, 236, 0.7);
+  animation: pulseRing 1.4s ease-out infinite;
+}
+
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(127, 214, 236, 0.7); }
+  70% { box-shadow: 0 0 0 8px rgba(127, 214, 236, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(127, 214, 236, 0); }
 }
 
 @keyframes m3LinearIndeterminate {
   0% {
-    left: -40%;
-    width: 35%;
+    left: -38%;
+    width: 32%;
   }
   50% {
-    left: 35%;
-    width: 55%;
+    left: 34%;
+    width: 52%;
   }
   100% {
     left: 100%;
-    width: 35%;
+    width: 32%;
   }
 }
 

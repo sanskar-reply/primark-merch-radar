@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import {
   fetchBackfillStatus,
+  fetchCurrentUser,
   fetchDashboard,
   fetchRefreshStatus,
-  fetchSystemStatus,
   triggerBackfill,
   triggerRefresh,
 } from "@/lib/api";
@@ -15,12 +15,13 @@ import type {
   DashboardResponse,
   Recommendation,
   RefreshJob,
-  SystemStatus,
+  UserProfile,
 } from "@/lib/types";
+import AuthScreen from "@/components/AuthScreen";
 import TrendCard from "@/components/TrendCard";
 import HeroCard from "@/components/HeroCard";
 import PreviewModal from "@/components/PreviewModal";
-import ProvenanceBadge from "@/components/ProvenanceBadge";
+import ProfileMenu from "@/components/ProfileMenu";
 import SubmitTrendModal from "@/components/SubmitTrendModal";
 import ThemeToggle from "@/components/ThemeToggle";
 import type { Trend } from "@/lib/types";
@@ -74,11 +75,39 @@ export default function DashboardPage() {
     { refreshInterval: 0, revalidateOnFocus: false }
   );
 
-  const { data: sysStatus } = useSWR<SystemStatus>(
-    "system-status",
-    fetchSystemStatus,
-    { refreshInterval: 60000, revalidateOnFocus: false }
+  const { data: currentUser } = useSWR<UserProfile>(
+    "current-user",
+    fetchCurrentUser,
+    { refreshInterval: 0, revalidateOnFocus: false }
   );
+
+  const [authed, setAuthed] = useState<boolean>(true);
+  useEffect(() => {
+    try {
+      const seen = sessionStorage.getItem("watchit-sso-unlocked");
+      if (!seen) setAuthed(false);
+    } catch {
+      setAuthed(true);
+    }
+  }, []);
+
+  const handleAuthEnter = () => {
+    try {
+      sessionStorage.setItem("watchit-sso-unlocked", "1");
+    } catch {
+      // ignore
+    }
+    setAuthed(true);
+  };
+
+  const handleSignOut = () => {
+    try {
+      sessionStorage.removeItem("watchit-sso-unlocked");
+    } catch {
+      // ignore
+    }
+    setAuthed(false);
+  };
 
   const [recFilter, setRecFilter] = useState<RecFilter>("ALL");
   const [clusterFilter, setClusterFilter] = useState<string | null>(null);
@@ -236,6 +265,10 @@ export default function DashboardPage() {
 
   const noData = !isLoading && !error && trends.length === 0;
 
+  if (!authed) {
+    return <AuthScreen user={currentUser ?? null} onAuthenticated={handleAuthEnter} />;
+  }
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
@@ -253,18 +286,6 @@ export default function DashboardPage() {
               <div className={styles.logoSub}>Trend Radar · Buying &amp; Licensing</div>
             </div>
           </div>
-          {sysStatus && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 8 }}>
-              {sysStatus.connectors.gemini_ai && (
-                <ProvenanceBadge kind="ai" label="GEMINI 3.5 LITE" title="Gemini 3.5 Flash Lite AI active" />
-              )}
-              <ProvenanceBadge
-                kind="live"
-                label={sysStatus.connectors.youtube_api ? "LIVE · YT + RSS" : "LIVE · RSS"}
-                title={`Active live feeds: Google Trends RSS, Music Press RSS, Apple Music RSS${sysStatus.connectors.youtube_api ? ", YouTube Data API v3" : ""}${sysStatus.connectors.apify_social ? ", Apify Social" : ""}`}
-              />
-            </div>
-          )}
         </div>
         <div className={styles.headerRight}>
           {data?.refreshed_at && (
@@ -304,26 +325,15 @@ export default function DashboardPage() {
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           <ThemeToggle />
+          <ProfileMenu user={currentUser ?? null} onSignOut={handleSignOut} />
         </div>
-      </header>
 
-      {(refreshing || backfilling) && (
-        <div className={styles.progressWrap} role="progressbar" aria-busy="true">
-          <div className={styles.progressTrack}>
-            <div className={styles.progressBar} />
+        {(refreshing || backfilling) && (
+          <div className={styles.headerProgress} role="progressbar" aria-busy="true">
+            <div className={styles.headerProgressBar} />
           </div>
-          <div className={styles.progressLabel}>
-            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>
-              {refreshing ? "travel_explore" : "history"}
-            </span>
-            <span>
-              {refreshing
-                ? `Refreshing ${REGIONS.find((r) => r.code === regionTab)?.label ?? regionTab} (${DEMOGRAPHICS.find((d) => d.code === demographic)?.label ?? "All Ages"} · ${timeWindow}d) — scanning Google Trends, Apple Music, YouTube & Gemini Search Grounding…`
-                : "Backfilling 13-week YouTube video velocity across active trends…"}
-            </span>
-          </div>
-        </div>
-      )}
+        )}
+      </header>
 
       {refreshError && (
         <div className={styles.errorBanner}>{refreshError}</div>
@@ -553,10 +563,14 @@ export default function DashboardPage() {
 
         {refreshing && trends.length === 0 && (
           <div className={styles.emptyState}>
-            <div className={styles.emptyIcon}>⏳</div>
-            <div className={styles.emptyTitle}>Discovering trends…</div>
+            <span className={`material-symbols-rounded ${styles.spinnerIcon}`} style={{ fontSize: 34, color: "var(--md-sys-color-brand)" }}>
+              progress_activity
+            </span>
+            <div className={styles.emptyTitle}>
+              Discovering {REGIONS.find((r) => r.code === regionTab)?.label ?? "market"} trends…
+            </div>
             <div className={styles.emptyBody}>
-              Scanning Google Trends, Music Press, Apple Music, YouTube &amp; Gemini Search Grounding (~20–45 seconds).
+              Synthesising Google Trends, Apple Music, YouTube &amp; live press signals (~15–30 seconds).
             </div>
           </div>
         )}
@@ -606,6 +620,17 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      {(refreshing || backfilling) && (
+        <div className={styles.floatingToast} role="status">
+          <span className={styles.pulseDot} />
+          <span>
+            {refreshing
+              ? `Updating ${REGIONS.find((r) => r.code === regionTab)?.label ?? regionTab} · ${DEMOGRAPHICS.find((d) => d.code === demographic)?.label ?? "All Ages"} · ${timeWindow}d`
+              : "Backfilling 13-week YouTube trajectories…"}
+          </span>
+        </div>
+      )}
 
       {showSubmit && (
         <SubmitTrendModal

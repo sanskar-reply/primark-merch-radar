@@ -2,16 +2,9 @@ import Link from "next/link";
 import type { Trend } from "@/lib/types";
 import RecommendationBadge from "./RecommendationBadge";
 import SafetyBadge from "./SafetyBadge";
+import SourceIcons from "./SourceIcons";
 import SparkLine from "./SparkLine";
 import styles from "./TrendCard.module.scss";
-
-const SOURCE_DOTS: Record<string, string> = {
-  google_trends: "#01abdd",
-  youtube: "#e8384f",
-  x: "#1a2030",
-  tiktok: "#1a2030",
-  instagram: "#f5a623",
-};
 
 const STALE_DAYS = 7;
 
@@ -84,16 +77,7 @@ export default function TrendCard({ trend }: Props) {
           {isStale && daysMissing !== null && (
             <span className={styles.staleLabel}>Not seen {daysMissing}d</span>
           )}
-          <div className={styles.sources}>
-            {trend.sources.slice(0, 5).map((src) => (
-              <span
-                key={src}
-                className={styles.sourceDot}
-                title={src.replace("_", " ")}
-                style={{ background: SOURCE_DOTS[src] ?? "#8a9aaa" }}
-              />
-            ))}
-          </div>
+          <SourceIcons sources={trend.sources} />
         </div>
       </div>
     </Link>

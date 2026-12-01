@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 
 from src.cache import cache_get, cache_set
 from src.engine import llm
@@ -103,6 +103,30 @@ async def _run_backfill_job(job_id: str, trend_pairs: list[tuple[str, str]]) -> 
 @router.get("/health")
 async def health() -> dict:
     return {"status": "ok", "time": datetime.utcnow().isoformat()}
+
+
+@router.get("/me")
+async def get_current_user(request: Request) -> dict:
+    """Read real signed-in identity from Cloud Run IAP header (with clean local fallback)."""
+    raw_email = request.headers.get("X-Goog-Authenticated-User-Email", "")
+    email = raw_email.split(":", 1)[-1].strip() if ":" in raw_email else raw_email.strip()
+    is_iap = bool(email)
+    if not email:
+        email = "buyer@primark.com"
+        name = "Primark Buyer"
+        initials = "PB"
+    else:
+        local_part = email.split("@", 1)[0]
+        parts = [p for p in local_part.replace(".", " ").replace("_", " ").replace("-", " ").split() if p]
+        name = " ".join(p.capitalize() for p in parts) if parts else local_part
+        initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else local_part[:2].upper()
+    return {
+        "email": email,
+        "name": name,
+        "initials": initials,
+        "role": "Buying & Licensing",
+        "authenticated_via": "Google Cloud IAP" if is_iap else "Local Preview",
+    }
 
 
 @router.get("/status")

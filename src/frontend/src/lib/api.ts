@@ -1,4 +1,4 @@
-import type { DashboardResponse, OraclePreviewResponse, RefreshJob, SubmitTrendRequest, SystemStatus, Trend, TrendDesignResponse } from "./types";
+import type { DashboardResponse, OraclePreviewResponse, RefreshJob, SubmitTrendRequest, SystemStatus, Trend, TrendDesignResponse, UserProfile } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
@@ -54,6 +54,12 @@ export async function fetchRefreshStatus(jobId: string): Promise<RefreshJob> {
 export async function fetchTrendDesign(trendId: string, force = false): Promise<TrendDesignResponse> {
   const qs = force ? "?force=true" : "";
   const res = await fetch(`${API_BASE}/trends/${trendId}/design${qs}`);
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCurrentUser(): Promise<UserProfile> {
+  const res = await fetch(`${API_BASE}/me`);
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 }

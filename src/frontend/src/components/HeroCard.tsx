@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Trend } from "@/lib/types";
-import ProvenanceBadge from "./ProvenanceBadge";
 import SafetyBadge from "./SafetyBadge";
+import SourceIcons from "./SourceIcons";
 import styles from "./HeroCard.module.scss";
 
 interface Props {
@@ -123,11 +123,6 @@ export default function HeroCard({ trend }: Props) {
             {trend.cluster && (
               <span className={styles.clusterPill}>{trend.cluster}</span>
             )}
-            <ProvenanceBadge
-              kind="ai"
-              label="GEMINI RANKED"
-              title="Filtered, clustered, and summarized by Gemini 3.5 Flash Lite"
-            />
             {trend.safety_advisory.flagged && (
               <SafetyBadge reason={trend.safety_advisory.reason} />
             )}
@@ -148,6 +143,7 @@ export default function HeroCard({ trend }: Props) {
             <span className={styles.confidence}>
               {Math.round(trend.confidence * 100)}% confidence
             </span>
+            <SourceIcons sources={trend.sources} showLabels />
           </div>
 
           <div className={styles.cta}>

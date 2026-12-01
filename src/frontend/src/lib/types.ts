@@ -119,6 +119,14 @@ export interface TechPack {
   provenance?: string;
 }
 
+export interface UserProfile {
+  email: string;
+  name: string;
+  initials: string;
+  role: string;
+  authenticated_via: string;
+}
+
 export interface SystemStatus {
   ai_provider: string;
   ai_configured: boolean;
