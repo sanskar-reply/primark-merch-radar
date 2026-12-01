@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -95,13 +96,15 @@ async def classify_music_artists(
     filler_slots = max(0, 60 - len(oracle_items))
     top_merged = oracle_items + non_oracle[:filler_slots]
 
-    # Classify in batches of 25 to avoid truncating output tokens
+    # Classify in batches of 25 in parallel (asyncio.to_thread) for ~3x faster Refresh
     _CLASSIFY_BATCH = 25
-    classified_names: list[str] = []
-    for batch_start in range(0, len(top_merged), _CLASSIFY_BATCH):
-        batch = top_merged[batch_start : batch_start + _CLASSIFY_BATCH]
-        names_for_llm = [name for name, _, _, _ in batch]
+    batches = [
+        top_merged[i : i + _CLASSIFY_BATCH]
+        for i in range(0, len(top_merged), _CLASSIFY_BATCH)
+    ]
 
+    async def _classify_one_batch(batch: list) -> list[str]:
+        names_for_llm = [name for name, _, _, _ in batch]
         prompt = (
             "You are a trend analyst for Primark, a UK high-street retailer targeting 16–40 year olds.\n\n"
             "From the list below, identify items that would resonate as licensed or inspired merchandise "
@@ -109,13 +112,13 @@ async def classify_music_artists(
             "INCLUDE:\n"
             "- Music artists, bands, DJs, and musical acts with a fan following\n"
             "- Aesthetic or lifestyle movements with clear wearability "
-            '(e.g. "brat summer", "gorpcore", "indie sleaze", "Y2K revival")\n'
+            '(e.g. "brat summer", "gorpcore", "indie sleaze", "Y2K revival", "blokecore")\n'
             "- Festivals, concerts, or cultural events with strong visual/outfit identity\n"
             "- K-pop, J-pop, or global acts with active fan communities\n"
             "- Film, TV, anime, or gaming moments crossing into streetwear or fan culture\n"
-            "- Sport × culture crossovers with streetwear appeal\n"
+            "- Sport × culture crossovers with streetwear appeal (e.g. Jude Bellingham, F1 paddock)\n"
             "- Cultural moments where people are already making or buying fan merchandise\n\n"
-            "EXCLUDE: food brands, politicians, generic news, pure sports results "
+            "EXCLUDE: food brands, politicians, generic news, pure sports match fixtures "
             "with no fashion angle, unrelated TV with no merch demand.\n\n"
             "For each item identified, return its properly capitalised canonical name.\n\n"
             f"Input list: {json.dumps(names_for_llm)}\n\n"
@@ -123,12 +126,15 @@ async def classify_music_artists(
             '["Name 1", "Name 2", ...]\n\n'
             "If no items qualify, return: []"
         )
-
         try:
-            raw = llm.complete(prompt, fast=True)
-            classified_names.extend(json.loads(raw))
+            raw = await asyncio.to_thread(llm.complete, prompt, fast=True)
+            return json.loads(raw)
         except Exception as e:
             logger.error("LLM classification batch failed: %s", e)
+            return []
+
+    batch_results = await asyncio.gather(*[_classify_one_batch(b) for b in batches])
+    classified_names: list[str] = [n for sub in batch_results for n in sub]
 
     classified_lower = {n.lower() for n in classified_names}
 
@@ -167,11 +173,10 @@ async def generate_related_queries_batch(
     if not names:
         return {}
 
-    result: dict[str, dict[str, list[str]]] = {}
     _CHUNK = 10
+    chunks = [names[i : i + _CHUNK] for i in range(0, len(names), _CHUNK)]
 
-    for i in range(0, len(names), _CHUNK):
-        chunk = names[i : i + _CHUNK]
+    async def _run_chunk(idx: int, chunk: list[str]) -> dict[str, dict[str, list[str]]]:
         prompt = f"""You are a trend analyst for a UK high-street retailer.
 For each music/culture trend below, list the top search queries people associate with it.
 
@@ -191,19 +196,25 @@ Rising queries: things people are newly searching (merch, tour dates, collabs, a
 Top queries: the most common/established searches for this trend.
 
 Trends: {json.dumps(chunk)}"""
-
+        out: dict[str, dict[str, list[str]]] = {}
         try:
-            raw = llm.complete(prompt, fast=True)
+            raw = await asyncio.to_thread(llm.complete, prompt, fast=True)
             data = json.loads(raw)
             for entry in data.get("trends", []):
                 key = entry.get("name", "").lower()
                 if key:
-                    result[key] = {
+                    out[key] = {
                         "rising": entry.get("rising", []),
                         "top": entry.get("top", []),
                     }
         except Exception as e:
-            logger.warning("Related queries chunk %d failed: %s", i // _CHUNK, e)
+            logger.warning("Related queries chunk %d failed: %s", idx, e)
+        return out
+
+    chunk_maps = await asyncio.gather(*[_run_chunk(i, c) for i, c in enumerate(chunks)])
+    result: dict[str, dict[str, list[str]]] = {}
+    for m in chunk_maps:
+        result.update(m)
 
     return result
 

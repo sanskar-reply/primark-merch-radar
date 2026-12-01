@@ -1,14 +1,18 @@
+import asyncio
 import logging
+import os
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
 from src.cache import cache_get, cache_set
+from src.engine import llm
 from src.engine.design_translator import translate_both_demographics
 from src.engine.discovery import _cache_key, run_discovery
-from src.engine.tech_pack_generator import generate_tech_pack
-from src.engine.trajectory_backfiller import backfill_all, get_social_history, get_top_post
+from src.engine.scorer import buzz_metrics, derive_trajectory_stage, recommendation_from_buzz
+from src.engine.tech_pack_generator import generate_tech_pack_ai
+from src.engine.trajectory_backfiller import backfill_all, backfill_trajectory, get_social_history, get_top_post
 from src.models.trend import (
     DashboardResponse,
     DesignConcept,
@@ -92,6 +96,24 @@ async def _run_backfill_job(job_id: str, trend_pairs: list[tuple[str, str]]) -> 
 @router.get("/health")
 async def health() -> dict:
     return {"status": "ok", "time": datetime.utcnow().isoformat()}
+
+
+@router.get("/status")
+async def system_status() -> dict:
+    """Report which live data collectors & AI providers are configured (no secrets)."""
+    return {
+        "ai_provider": llm.provider_name(),
+        "ai_configured": bool(os.getenv("GEMINI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")),
+        "connectors": {
+            "gemini_ai": bool(os.getenv("GEMINI_API_KEY")),
+            "youtube_api": bool(os.getenv("YOUTUBE_API_KEY")),
+            "apify_social": bool(os.getenv("APIFY_API_TOKEN")),
+            "google_trends_rss": True,
+            "apple_music_rss": True,
+            "music_press_rss": True,
+        },
+        "time": datetime.utcnow().isoformat(),
+    }
 
 
 def _assemble_global_from_regions() -> dict | None:
@@ -211,6 +233,48 @@ async def get_trend_detail(trend_id: str) -> Trend:
     raise HTTPException(status_code=404, detail=f"Trend '{trend_id}' not found.")
 
 
+@router.post("/trends/{trend_id}/backfill", response_model=Trend)
+async def backfill_single_trend(trend_id: str) -> Trend:
+    """On-demand 13-week YouTube/social backfill for a single trend (~1-2s)."""
+    trend = await get_trend_detail(trend_id)
+    await backfill_trajectory(trend.id, trend.name)
+    hydrated = _hydrate_trend(trend)
+
+    raw_social = get_social_history(trend.id) or []
+    metrics = buzz_metrics(raw_social)
+    if metrics["data_weeks"] >= 2:
+        rec, conf = recommendation_from_buzz(metrics)
+        stage = derive_trajectory_stage(
+            rec,
+            metrics["momentum_pct"],
+            metrics["weeks_since_peak"],
+            int(metrics["current_buzz"]),
+            int(metrics["peak_buzz"]),
+        )
+        yt_total = sum(p.get("youtube", 0) for p in raw_social)
+        ev = [e for e in (hydrated.evidence or []) if e.get("source") != "YouTube Data API v3"]
+        if yt_total > 0:
+            ev.append({
+                "source": "YouTube Data API v3",
+                "metric": f"{yt_total} videos / 13w",
+                "detail": f"4-week velocity {metrics['momentum_pct']:+.1f}% (current buzz {int(metrics['current_buzz'])} vs 13w peak {int(metrics['peak_buzz'])}, {metrics['weeks_since_peak']}w since peak).",
+            })
+        hydrated = hydrated.model_copy(
+            update={
+                "recommendation": rec,
+                "confidence": conf,
+                "slope_4w": metrics["momentum_pct"],
+                "slope_4w_prior": metrics["prior_momentum_pct"],
+                "peak_value": int(metrics["peak_buzz"]),
+                "current_value": int(metrics["current_buzz"]),
+                "weeks_since_peak": metrics["weeks_since_peak"],
+                "trajectory_stage": stage,
+                "evidence": ev,
+            }
+        )
+    return hydrated
+
+
 @router.post("/refresh")
 async def trigger_refresh(
     background_tasks: BackgroundTasks,
@@ -284,11 +348,15 @@ _DESIGN_CACHE_TTL = 86400  # 24 hours
 
 
 @router.get("/trends/{trend_id}/design", response_model=TrendDesignResponse)
-async def get_trend_design(trend_id: str) -> TrendDesignResponse:
+async def get_trend_design(
+    trend_id: str,
+    force: bool = Query(default=False),
+) -> TrendDesignResponse:
     cache_key = f"trend_design:{trend_id}"
-    cached = cache_get(cache_key)
-    if cached is not None:
-        return TrendDesignResponse(**cached)
+    if not force:
+        cached = cache_get(cache_key)
+        if cached is not None:
+            return TrendDesignResponse(**cached)
 
     # Look up the trend to get name/cluster/summary/regions
     sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _ALL_REGIONS]
@@ -311,8 +379,10 @@ async def get_trend_design(trend_id: str) -> TrendDesignResponse:
         regions=trend.regions or ["GB"],
     )
 
-    gen_z_tp = generate_tech_pack(gen_z_dict, trend.name)
-    millennial_tp = generate_tech_pack(millennial_dict, trend.name)
+    gen_z_tp, millennial_tp = await asyncio.gather(
+        generate_tech_pack_ai(gen_z_dict, trend.name, trend.regions or ["GB"]),
+        generate_tech_pack_ai(millennial_dict, trend.name, trend.regions or ["GB"]),
+    )
 
     response = TrendDesignResponse(
         trend_id=trend_id,

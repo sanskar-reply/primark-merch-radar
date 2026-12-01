@@ -14,12 +14,16 @@ import os
 
 logger = logging.getLogger(__name__)
 
-_USE_GEMINI = os.getenv("USE_GEMINI", "false").lower() in ("true", "1", "yes")
+_USE_GEMINI = (
+    os.getenv("USE_GEMINI", "").lower() in ("true", "1", "yes")
+    or (os.getenv("USE_GEMINI") is None and bool(os.getenv("GEMINI_API_KEY")))
+)
 
 _CLAUDE_FAST = "claude-haiku-4-5"
 _CLAUDE_SMART = "claude-sonnet-4-6"
-_GEMINI_FAST = "gemini-3.5-flash"
-_GEMINI_SMART = "gemini-3.5-flash"
+_GEMINI_FAST = os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
+_GEMINI_SMART = os.getenv("GEMINI_SMART_MODEL", "gemini-3.5-flash-lite")
+_GEMINI_SEARCH = os.getenv("GEMINI_SEARCH_MODEL", "gemini-3.5-flash-lite")
 
 
 def _clean_json(raw: str) -> str:
@@ -108,7 +112,7 @@ def complete_with_search(prompt: str) -> str:
 
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model=_GEMINI_SEARCH,
         contents=prompt,
         config=types.GenerateContentConfig(
             tools=[types.Tool(google_search=types.GoogleSearch())],

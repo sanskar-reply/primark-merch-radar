@@ -281,23 +281,34 @@ async def run_discovery(region: str | None = None, dry_run: bool = False) -> Das
     enriched = await enrich_all(classified, momentum_hints=momentum_hints)
     logger.info("Enriched %d trends", len(enriched))
 
-    # ── Phase 5b: Related queries (LLM batch) ────────────────────────────────
+    # ── Phases 5b, 6, 8 in parallel: Related Queries + Safety Filter + Clustering
     trend_names = [t.name for t in enriched]
-    related_map = await generate_related_queries_batch(trend_names)
+    enriched = apply_rule_based_clustering(enriched)
+
+    related_map, safe_enriched, ai_clusters = await asyncio.gather(
+        generate_related_queries_batch(trend_names),
+        apply_safety_filter(enriched),
+        cluster_unknown_trends(enriched),
+    )
+
+    clusters = build_all_clusters(safe_enriched, ai_clusters)
+    ai_cluster_map: dict[str, str] = {}
+    for cluster in ai_clusters:
+        for tid in cluster.trend_ids:
+            ai_cluster_map[tid] = cluster.name
+
     enriched = [
         t.model_copy(
             update={
                 "related_queries_rising": related_map.get(t.name.lower(), {}).get("rising", []),
                 "related_queries_top": related_map.get(t.name.lower(), {}).get("top", []),
+                "cluster": ai_cluster_map.get(t.id, t.cluster),
             }
         )
-        for t in enriched
+        for t in safe_enriched
     ]
 
-    # ── Phase 6: Safety filter ───────────────────────────────────────────────
-    enriched = await apply_safety_filter(enriched)
-
-    # ── Phase 7: Batch summaries ─────────────────────────────────────────────
+    # ── Phase 7: Batch summaries (runs AFTER clustering so scene context is included)
     trends_for_summary = [
         {
             "id": t.id,
@@ -312,17 +323,6 @@ async def run_discovery(region: str | None = None, dry_run: bool = False) -> Das
     ]
     summaries = await generate_summaries(trends_for_summary)
     enriched = [t.model_copy(update={"summary": summaries.get(t.id, "")}) for t in enriched]
-
-    # ── Phase 8: Clustering ───────────────────────────────────────────────────
-    enriched = apply_rule_based_clustering(enriched)
-    ai_clusters = await cluster_unknown_trends(enriched)
-    clusters = build_all_clusters(enriched, ai_clusters)
-
-    ai_cluster_map: dict[str, str] = {}
-    for cluster in ai_clusters:
-        for tid in cluster.trend_ids:
-            ai_cluster_map[tid] = cluster.name
-    enriched = [t.model_copy(update={"cluster": ai_cluster_map.get(t.id, t.cluster)}) for t in enriched]
 
     # ── Phase 9: Merge with existing snapshot, sort + persist ────────────────
     existing = cache_get(_cache_key(region))

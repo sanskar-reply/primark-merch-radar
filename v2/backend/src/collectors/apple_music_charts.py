@@ -12,7 +12,7 @@ from src.cache import cache_get, cache_set
 
 logger = logging.getLogger(__name__)
 
-_BASE = "https://rss.applemarketingtools.com/api/v2/{cc}/music/most-played/50/songs.json"
+_BASE = "https://rss.marketingtools.apple.com/api/v2/{cc}/music/most-played/50/songs.json"
 
 # Apple Music uses lowercase ISO 3166-1 alpha-2 codes
 _GEO_TO_CC = {
@@ -36,7 +36,7 @@ def get_charts(geo: str = "GB") -> list[dict]:
 
     url = _BASE.format(cc=cc)
     try:
-        resp = httpx.get(url, timeout=10, follow_redirects=True)
+        resp = httpx.get(url, timeout=15, follow_redirects=True)
         resp.raise_for_status()
         feed = resp.json().get("feed", {})
         results = feed.get("results", [])

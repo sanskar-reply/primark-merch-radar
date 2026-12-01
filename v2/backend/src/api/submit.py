@@ -10,6 +10,7 @@ from src.engine import llm
 from src.engine.discovery import _cache_key
 from src.engine.enricher import enrich_trend
 from src.engine.safety_filter import apply_safety_filter
+from src.engine.trajectory_backfiller import backfill_trajectory
 from src.models.trend import (
     DashboardResponse,
     SubmitTrendRequest,
@@ -27,53 +28,65 @@ def _slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
-async def _validate_trend(name: str, hashtags: list[str] | None) -> tuple[bool, str]:
+async def _validate_trend(name: str, hashtags: list[str] | None) -> tuple[bool, str, str]:
     """
-    Ask the LLM whether the submitted name is a real music/culture trend.
-    Returns (is_valid, rejection_reason_or_empty).
+    Ask the LLM whether the submitted name has Primark merchandise potential.
+    Returns (is_valid, rejection_reason_or_empty, vertical).
     """
     context = f'Name: "{name}"'
     if hashtags:
         context += f"\nHashtags: {', '.join(hashtags)}"
 
-    prompt = f"""You are a trend validator for Primark, a UK high-street retailer.
+    prompt = f"""You are a licensing & trend analyst for Primark, a UK/EU high-street retailer targeting 16–40 year olds.
 
-Determine whether the following is a genuine music, youth culture, or lifestyle trend
-with potential for merchandise at a high-street retailer.
+Determine whether the following has genuine licensed or inspired merchandise potential for Gen Z / Millennials at Primark.
 
-Valid examples: music artists, bands, DJs, music festivals, aesthetic movements
-(e.g. "cottagecore"), genre revivals.
-Invalid examples: food brands, politicians, sports teams, generic product names,
-unrelated TV shows, company names.
+VALID examples (and their vertical):
+- Music: music artists, bands, DJs, K-pop/Latin acts, tours, music festivals
+- Sport × Culture: iconic athletes & sport-fashion crossovers with streetwear/fan-apparel demand (e.g. Jude Bellingham, Lewis Hamilton, F1 paddock, blokecore, WNBA/tennis style icons)
+- Film & Gaming: films, TV shows, anime, franchises, video games with fan apparel appeal (e.g. Stranger Things, Wicked, Minecraft, Studio Ghibli)
+- Aesthetics: wearable youth fashion movements (e.g. "brat summer", "cottagecore", "gorpcore", "indie sleaze", "blokecore")
+
+INVALID examples: raw match scores/fixtures ("Arsenal vs Chelsea"), politicians, stock tickers/crypto, generic groceries, B2B software.
 
 {context}
 
-Return JSON only: {{"valid": true/false, "reason": "one sentence explanation if invalid, else null"}}"""
+Return JSON only:
+{{"valid": true/false, "vertical": "Music" | "Sport × Culture" | "Film & Gaming" | "Aesthetics", "reason": "one sentence explanation if invalid, else null"}}"""
 
     try:
         raw = llm.complete(prompt, fast=True)
         data = json.loads(raw)
+        vertical = data.get("vertical") or "Music"
+        if vertical not in ("Music", "Sport × Culture", "Film & Gaming", "Aesthetics"):
+            vertical = "Music"
         if data.get("valid"):
-            return True, ""
-        return False, data.get("reason") or "Not recognised as a music or culture trend."
+            return True, "", vertical
+        return False, data.get("reason") or "Not recognised as a merchandise-relevant cultural trend.", vertical
     except Exception as e:
         logger.error("Trend validation failed: %s", e)
-        return True, ""  # fail open — let the enrichment proceed
+        return True, "", "Music"  # fail open — let the enrichment proceed
 
 
 async def _generate_summary_single(trend: Trend) -> str:
-    prompt = f"""Write a brief 2-sentence buyer-focused summary for this trend at Primark.
-Focus on: what it represents, merch/product opportunities, and trajectory direction.
+    prompt = f"""Write a brief 2-sentence buyer-focused, evidence-grounded summary for this trend at Primark.
+Focus on: what cultural/fashion demand it represents, specific apparel/merch opportunities, and its trajectory ({trend.trajectory_stage}, {round(trend.slope_4w, 1)}% 4w momentum).
 
 Name: {trend.name}
+Vertical: {trend.vertical}
 Recommendation: {trend.recommendation.value}
+Trajectory Stage: {trend.trajectory_stage}
 Momentum: {round(trend.slope_4w, 1)}%
-Cluster: {trend.cluster or "Unknown"}
+Cluster: {trend.cluster or "Emerging Signal"}
 
-Return plain text only, no JSON."""
+Return JSON only: {{"summary": "your 2-sentence buyer summary"}}"""
 
     try:
-        return llm.complete(prompt, fast=False)
+        raw = llm.complete(prompt, fast=False)
+        data = json.loads(raw)
+        if isinstance(data, dict) and isinstance(data.get("summary"), str):
+            return data["summary"].strip()
+        return str(raw).strip()
     except Exception:
         return ""
 
@@ -86,13 +99,15 @@ async def submit_trend(body: SubmitTrendRequest) -> Trend:
 
     slug = _slugify(name)
 
-    # Step 1: Validate
-    is_valid, rejection_reason = await _validate_trend(name, body.hashtags)
-    if not is_valid:
+    # Step 1: Validate (unless Buyer Override force=True)
+    is_valid, rejection_reason, vertical = await _validate_trend(name, body.hashtags)
+    if not is_valid and not body.force:
         raise HTTPException(status_code=422, detail=rejection_reason)
 
-    # Step 2: Enrich — use X as source (user-submitted), default to GB region
-    # If Apify quota is exhausted, enrich_trend will still work — just no social history
+    # Step 2: Backfill 13-week YouTube/social history immediately so chart & momentum populate
+    await backfill_trajectory(slug, name)
+
+    # Step 3: Enrich — use X as source (user-submitted), default to GB region
     sources = [TrendSource.X]
     trend = await enrich_trend(
         name=name,
@@ -104,10 +119,12 @@ async def submit_trend(body: SubmitTrendRequest) -> Trend:
     if trend is None:
         raise HTTPException(status_code=500, detail="Could not enrich trend — no trajectory data.")
 
-    # Step 3: Safety filter
+    trend = trend.model_copy(update={"vertical": vertical})
+
+    # Step 4: Safety filter
     [trend] = await apply_safety_filter([trend])
 
-    # Step 4: Summary
+    # Step 5: Summary
     summary = await _generate_summary_single(trend)
     trend = trend.model_copy(update={"summary": summary, "refreshed_at": datetime.utcnow().isoformat()})
 

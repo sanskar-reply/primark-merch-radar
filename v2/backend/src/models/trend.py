@@ -72,6 +72,9 @@ class Trend(BaseModel):
     regions: list[str] = []
     safety_advisory: SafetyAdvisory
     summary: str
+    vertical: str = "Music"  # "Music" | "Sport × Culture" | "Film & Gaming" | "Aesthetics"
+    trajectory_stage: str = "Emerging"  # "Emerging" | "Accelerating" | "Peaking" | "Fading"
+    evidence: list[dict] = []  # grounded source citations: [{"source", "metric", "detail"}]
     refreshed_at: str
     first_seen_at: str = ""  # ISO — set once on first discovery, never overwritten
     last_seen_at: str = ""  # ISO — updated every time the trend is re-discovered
@@ -105,7 +108,9 @@ class DesignConcept(BaseModel):
     product_title: str
     search_keyword: str
     svg: str
+    image_data_url: str | None = None
     demographic: str  # "gen_z" | "millennial"
+    provenance: str = "ai"
 
 
 class TechPack(BaseModel):
@@ -119,6 +124,7 @@ class TechPack(BaseModel):
     target_cost_usd: float
     suggested_retail_gbp: float
     demographic: str
+    provenance: str = "ai"
 
 
 class TrendDesignResponse(BaseModel):
@@ -133,6 +139,7 @@ class TrendDesignResponse(BaseModel):
 class SubmitTrendRequest(BaseModel):
     name: str
     hashtags: list[str] | None = None
+    force: bool = False
 
 
 class OracleCandidate(BaseModel):

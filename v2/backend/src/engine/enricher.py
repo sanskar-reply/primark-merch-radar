@@ -8,6 +8,7 @@ from src.collectors.google_trends import (
 from src.engine.scorer import (
     buzz_metrics,
     calculate_slope,
+    derive_trajectory_stage,
     get_peak_info,
     recommendation_from_buzz,
     recommendation_from_momentum,
@@ -120,6 +121,36 @@ async def enrich_trend(
         raw_top = get_top_post(slug)
         top_post = TopPost(**raw_top) if raw_top else None
 
+        stage = derive_trajectory_stage(
+            recommendation=recommendation,
+            slope_4w=slope_4w,
+            weeks_since_peak=weeks_since_peak,
+            current_value=current_value,
+            peak_value=peak_value,
+        )
+
+        # Build deterministic, auditable evidence items from real ingested signals
+        evidence: list[dict] = []
+        region_list = sorted(set(regions or ["GB"]))
+        evidence.append({
+            "source": "Market Coverage",
+            "metric": f"{len(region_list)} market{'s' if len(region_list) != 1 else ''} ({', '.join(region_list)})",
+            "detail": f"Detected across {len(sources)} live signal feed{'s' if len(sources) != 1 else ''}: {', '.join(s.value.replace('_', ' ').title() for s in sources)}.",
+        })
+        yt_total = sum(p.youtube for p in social_history)
+        if yt_total > 0:
+            evidence.append({
+                "source": "YouTube Data API v3",
+                "metric": f"{yt_total} videos / 13w",
+                "detail": f"4-week velocity {slope_4w:+.1f}% (current buzz {current_value} vs 13w peak {peak_value}, {weeks_since_peak}w since peak).",
+            })
+        elif momentum_hint:
+            evidence.append({
+                "source": "Gemini Search Grounding",
+                "metric": f"Signal: {momentum_hint.title()}",
+                "detail": f"Real-time web & press oracle classified momentum as {momentum_hint} ({slope_4w:+.1f}% bootstrap slope).",
+            })
+
         now = datetime.utcnow().isoformat()
         return Trend(
             id=slug,
@@ -139,9 +170,12 @@ async def enrich_trend(
             related_queries_top=[],
             sources=sources,
             source_count=len(sources),
-            regions=sorted(set(regions or ["GB"])),
+            regions=region_list,
             safety_advisory=SafetyAdvisory(flagged=False),
             summary="",
+            vertical="Music",
+            trajectory_stage=stage,
+            evidence=evidence,
             refreshed_at=now,
             first_seen_at=now,
             last_seen_at=now,

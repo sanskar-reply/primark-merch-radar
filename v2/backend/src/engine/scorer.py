@@ -150,3 +150,23 @@ def get_peak_info(trajectory: list[int]) -> tuple[int, int]:
     peak_idx = len(trajectory) - 1 - list(reversed(trajectory)).index(peak_value)
     weeks_since_peak = len(trajectory) - 1 - peak_idx
     return peak_value, weeks_since_peak
+
+
+def derive_trajectory_stage(
+    recommendation: Recommendation,
+    slope_4w: float,
+    weeks_since_peak: int,
+    current_value: int = 0,
+    peak_value: int = 0,
+) -> str:
+    """
+    Map quantitative trend metrics into the 4 Watch.it SoW trajectory stages:
+    Emerging | Accelerating | Peaking | Fading.
+    """
+    if recommendation == Recommendation.REMOVE or (slope_4w <= -15.0 and weeks_since_peak >= 2):
+        return "Fading"
+    if recommendation == Recommendation.BUY or slope_4w >= 20.0:
+        return "Accelerating"
+    if peak_value > 0 and current_value >= peak_value * 0.85 and weeks_since_peak <= 2 and slope_4w >= 0:
+        return "Peaking"
+    return "Emerging"

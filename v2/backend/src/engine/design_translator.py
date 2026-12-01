@@ -1,11 +1,61 @@
 import asyncio
+import base64
 import json
 import logging
+import os
 
 from src.cache import cache_get, cache_set
 from src.engine import llm
 
 logger = logging.getLogger(__name__)
+
+_GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image")
+
+
+def _generate_garment_image(
+    product_title: str,
+    aesthetic: str,
+    trend_name: str,
+    demo_name: str,
+) -> str | None:
+    """
+    Generate a photorealistic e-commerce flat-lay garment mockup using Gemini Image Gen.
+    Returns a data URL ('data:image/png;base64,...') or None on error.
+    """
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            f"Clean studio e-commerce flat-lay product photography of a single fashion garment: {product_title}. "
+            f"Aesthetic direction: {aesthetic}, inspired by {trend_name} for {demo_name} high-street retail (Primark). "
+            "Centered garment neatly laid flat on a soft warm off-white (#F5F3F2) studio backdrop, "
+            "crisp natural retail lighting, realistic fabric texture, stitching, and subtle graphic detailing. "
+            "No human model, no mannequin, no text watermarks, no price tags."
+        )
+        response = client.models.generate_content(
+            model=_GEMINI_IMAGE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+            ),
+        )
+        for cand in response.candidates or []:
+            for part in (cand.content.parts if cand.content else []):
+                inline = getattr(part, "inline_data", None)
+                if inline and inline.data:
+                    mime = inline.mime_type or "image/png"
+                    raw_bytes = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
+                    b64 = base64.b64encode(raw_bytes).decode("ascii")
+                    logger.info("Studio garment image generated for %s (%s, %d bytes)", product_title, mime, len(raw_bytes))
+                    return f"data:{mime};base64,{b64}"
+    except Exception as e:
+        logger.warning("Gemini garment image generation failed for %s: %s", product_title, e)
+    return None
 
 _DEMOGRAPHICS = {
     "gen_z": "Gen Z (15-25)",
@@ -82,14 +132,21 @@ async def translate_trend_to_design(
     )
 
     try:
-        raw = llm.complete(prompt, fast=False)
+        raw = await asyncio.to_thread(llm.complete, prompt, fast=False)
         data = json.loads(raw)
+        aesthetic = data.get("aesthetic", "")
+        product_title = data.get("product_title", "")
+        image_data_url = await asyncio.to_thread(
+            _generate_garment_image, product_title or trend_name, aesthetic, trend_name, demo_name
+        )
         result = {
-            "aesthetic": data.get("aesthetic", ""),
+            "aesthetic": aesthetic,
             "search_keyword": data.get("search_keyword", ""),
-            "product_title": data.get("product_title", ""),
+            "product_title": product_title,
             "svg": data.get("product_svg", _FALLBACK_BY_DEMO[demographic][3]),
+            "image_data_url": image_data_url,
             "demographic": demographic,
+            "provenance": "ai",
         }
         cache_set(cache_key, result, ttl_seconds=86400)
         logger.info("Design generated for %s/%s: %s", trend_name, demographic, result["aesthetic"])
@@ -102,7 +159,9 @@ async def translate_trend_to_design(
             "search_keyword": fallback[1],
             "product_title": fallback[2],
             "svg": fallback[3],
+            "image_data_url": None,
             "demographic": demographic,
+            "provenance": "fallback",
         }
 
 
