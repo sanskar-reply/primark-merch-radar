@@ -36,6 +36,12 @@ export interface TopPost {
   source: string;
 }
 
+export interface EvidenceItem {
+  source: string;
+  metric: string;
+  detail: string;
+}
+
 export interface Trend {
   id: string;
   name: string;
@@ -57,6 +63,9 @@ export interface Trend {
   regions: string[];
   safety_advisory: SafetyAdvisory;
   summary: string;
+  vertical?: string;
+  trajectory_stage?: string;
+  evidence?: EvidenceItem[];
   refreshed_at: string;
   first_seen_at: string;
   last_seen_at: string;
@@ -91,7 +100,9 @@ export interface DesignConcept {
   product_title: string;
   search_keyword: string;
   svg: string;
+  image_data_url?: string | null;
   demographic: string;
+  provenance?: string;
 }
 
 export interface TechPack {
@@ -105,6 +116,21 @@ export interface TechPack {
   target_cost_usd: number;
   suggested_retail_gbp: number;
   demographic: string;
+  provenance?: string;
+}
+
+export interface SystemStatus {
+  ai_provider: string;
+  ai_configured: boolean;
+  connectors: {
+    gemini_ai: boolean;
+    youtube_api: boolean;
+    apify_social: boolean;
+    google_trends_rss: boolean;
+    apple_music_rss: boolean;
+    music_press_rss: boolean;
+  };
+  time: string;
 }
 
 export interface TrendDesignResponse {
@@ -119,6 +145,7 @@ export interface TrendDesignResponse {
 export interface SubmitTrendRequest {
   name: string;
   hashtags?: string[];
+  force?: boolean;
 }
 
 export interface OracleCandidate {

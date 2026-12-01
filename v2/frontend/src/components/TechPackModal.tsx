@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { TechPack } from "@/lib/types";
+import ProvenanceBadge from "./ProvenanceBadge";
 import styles from "./TechPackModal.module.scss";
 
 interface Props {
@@ -15,6 +16,8 @@ const DEMO_LABELS: Record<string, string> = {
 };
 
 export default function TechPackModal({ techPack, onClose }: Props) {
+  const [approved, setApproved] = useState(false);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -23,16 +26,33 @@ export default function TechPackModal({ techPack, onClose }: Props) {
     return () => document.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
+  const isFallback = techPack.provenance === "fallback";
+
   return (
     <div className={styles.overlay} onClick={onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <div>
-            <div className={styles.demoBadge}>{DEMO_LABELS[techPack.demographic] ?? techPack.demographic}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <span className={styles.demoBadge}>
+                {DEMO_LABELS[techPack.demographic] ?? techPack.demographic}
+              </span>
+              <ProvenanceBadge
+                kind={isFallback ? "fallback" : "ai"}
+                label={isFallback ? "TEMPLATE" : "GEMINI AI TECH PACK"}
+                title={
+                  isFallback
+                    ? "Fallback deterministic template (LLM unavailable)"
+                    : "Bespoke supplier brief generated live by Gemini 2.5 Flash"
+                }
+              />
+            </div>
             <h2 className={styles.title}>{techPack.name}</h2>
             <div className={styles.sku}>SKU: {techPack.sku}</div>
           </div>
-          <button className={styles.closeBtn} onClick={onClose} aria-label="Close">✕</button>
+          <button className={styles.closeBtn} onClick={onClose} aria-label="Close">
+            <span className="material-symbols-rounded">close</span>
+          </button>
         </div>
 
         <div className={styles.body}>
@@ -88,12 +108,33 @@ export default function TechPackModal({ techPack, onClose }: Props) {
           </div>
         </div>
 
+        {approved && (
+          <div className={styles.snackbar} role="status">
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>
+              check_circle
+            </span>
+            <span>
+              Approved <strong>{techPack.sku}</strong> for Primark Sourcing — supplier brief queued.
+            </span>
+          </div>
+        )}
+
         <div className={styles.footer}>
           <button className={styles.downloadBtn} onClick={() => window.print()}>
-            ↓ Download Pack
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>
+              download
+            </span>
+            Download Pack
           </button>
-          <button className={styles.approveBtn}>
-            ✓ Approve for Procurement
+          <button
+            className={`${styles.approveBtn} ${approved ? styles.approvedBtn : ""}`}
+            onClick={() => setApproved(true)}
+            disabled={approved}
+          >
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>
+              {approved ? "task_alt" : "check"}
+            </span>
+            {approved ? "Approved for Procurement" : "Approve for Procurement"}
           </button>
         </div>
       </div>

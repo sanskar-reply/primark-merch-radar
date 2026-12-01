@@ -3,31 +3,26 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: $space-1;
-  padding: 3px $space-2;
-  border-radius: $radius-badge;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--md-sys-shape-corner-sm);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-
-  &.buy {
-    background: rgba($color-buy, 0.15);
-    color: $color-buy;
-  }
-
-  &.watch {
-    background: rgba($color-watch, 0.15);
-    color: $color-watch;
-  }
-
-  &.remove {
-    background: rgba($color-remove, 0.15);
-    color: $color-remove;
-  }
 }
 
-.icon {
-  font-size: 9px;
+.buy {
+  background: var(--md-ext-buy-container);
+  color: var(--md-ext-on-buy-container);
+}
+
+.watch {
+  background: var(--md-ext-watch-container);
+  color: var(--md-ext-on-watch-container);
+}
+
+.remove {
+  background: var(--md-ext-remove-container);
+  color: var(--md-ext-on-remove-container);
 }

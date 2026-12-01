@@ -1,29 +1,36 @@
-// Recommendation colours
-$color-buy: #00aa60;
-$color-watch: #f5a623;
-$color-remove: #e8384f;
-$color-advisory: #f59e0b;
+// =============================================================================
+// SCSS Token Bridge → Material Design 3 CSS Custom Properties
+// Preserves backwards compatibility with all existing SCSS modules while
+// enabling seamless Light & Dark M3 theming.
+// =============================================================================
 
-// Surfaces — light theme
-$color-background: #f0f5f9;
-$color-surface: #ffffff;
-$color-surface-raised: #e4edf5;
-$color-border: #d0dce8;
+// Recommendation colours
+$color-buy: var(--md-ext-buy);
+$color-watch: var(--md-ext-watch);
+$color-remove: var(--md-ext-remove);
+$color-advisory: var(--md-ext-watch);
+
+// Surfaces (M3 Tonal Surface Roles)
+$color-background: var(--md-sys-color-background);
+$color-surface: var(--md-sys-color-surface-container-lowest);
+$color-surface-raised: var(--md-sys-color-surface-container);
+$color-border: var(--md-sys-color-outline-variant);
 
 // Text
-$color-text-primary: #1a2030;
-$color-text-secondary: #4a5a70;
-$color-text-muted: #8a9aaa;
+$color-text-primary: var(--md-sys-color-on-surface);
+$color-text-secondary: var(--md-sys-color-on-surface-variant);
+$color-text-muted: var(--md-sys-color-outline);
 
-// Brand — Primark Blue
-$color-accent: #01abdd;
-$color-primark-blue: #01abdd;
+// Brand — Primark Teal
+$color-accent: var(--md-sys-color-brand);
+$color-primark-blue: var(--md-sys-color-brand);
 
-// Typography — Nunito is the closest Google Font to Primark's geometric bespoke typeface
-$font-display: "Nunito", -apple-system, BlinkMacSystemFont, sans-serif;
+// Typography
+$font-display: "Nunito", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+$font-body: "Plus Jakarta Sans", "Nunito", -apple-system, BlinkMacSystemFont, sans-serif;
 $font-mono: "JetBrains Mono", "Fira Code", "Courier New", monospace;
 
-// Spacing (8px base)
+// Spacing (4px / 8px M3 grid)
 $space-1: 4px;
 $space-2: 8px;
 $space-3: 12px;
@@ -32,19 +39,19 @@ $space-6: 24px;
 $space-8: 32px;
 $space-12: 48px;
 
-// Radii — Primark uses very round shapes (~50px radius on website)
-$radius-card: 16px;
-$radius-badge: 20px;
-$radius-pill: 100px;
+// M3 Shape Scale
+$radius-card: var(--md-sys-shape-corner-lg);
+$radius-badge: var(--md-sys-shape-corner-sm);
+$radius-pill: var(--md-sys-shape-corner-full);
 
-// Shadows — light theme, subtle
-$shadow-card: 0 1px 4px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.05);
-$shadow-elevated: 0 4px 16px rgba(0, 0, 0, 0.10);
+// M3 Elevation
+$shadow-card: var(--md-sys-elevation-1);
+$shadow-elevated: var(--md-sys-elevation-2);
 
-// Transitions
-$transition-fast: 150ms ease;
-$transition-base: 250ms ease;
+// M3 Motion
+$transition-fast: var(--md-sys-motion-fast);
+$transition-base: var(--md-sys-motion-medium);
 
 // Chart colours
-$chart-grid: rgba(0, 0, 0, 0.06);
-$chart-tooltip-bg: $color-surface;
+$chart-grid: var(--md-sys-color-outline-variant);
+$chart-tooltip-bg: var(--md-sys-color-surface-container-high);

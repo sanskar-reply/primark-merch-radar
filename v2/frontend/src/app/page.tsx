@@ -6,6 +6,7 @@ import {
   fetchBackfillStatus,
   fetchDashboard,
   fetchRefreshStatus,
+  fetchSystemStatus,
   triggerBackfill,
   triggerRefresh,
 } from "@/lib/api";
@@ -13,11 +14,14 @@ import type {
   DashboardResponse,
   Recommendation,
   RefreshJob,
+  SystemStatus,
 } from "@/lib/types";
 import TrendCard from "@/components/TrendCard";
 import HeroCard from "@/components/HeroCard";
 import PreviewModal from "@/components/PreviewModal";
+import ProvenanceBadge from "@/components/ProvenanceBadge";
 import SubmitTrendModal from "@/components/SubmitTrendModal";
+import ThemeToggle from "@/components/ThemeToggle";
 import type { Trend } from "@/lib/types";
 import styles from "./page.module.scss";
 
@@ -47,6 +51,12 @@ export default function DashboardPage() {
     ["dashboard", regionTab],
     () => fetchDashboard(regionTab === "ALL" ? undefined : regionTab),
     { refreshInterval: 0, revalidateOnFocus: false }
+  );
+
+  const { data: sysStatus } = useSWR<SystemStatus>(
+    "system-status",
+    fetchSystemStatus,
+    { refreshInterval: 60000, revalidateOnFocus: false }
   );
 
   const [recFilter, setRecFilter] = useState<RecFilter>("ALL");
@@ -204,12 +214,30 @@ export default function DashboardPage() {
       <header className={styles.header}>
         <div className={styles.headerLeft}>
           <div className={styles.logo}>
-            <span className={styles.logoMark}>P</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/primark-logo.png"
+              alt="Primark"
+              style={{ height: 22, width: "auto", display: "block" }}
+            />
+            <span style={{ width: 1, height: 20, background: "var(--md-sys-color-outline-variant)" }} />
             <div>
-              <div className={styles.logoTitle}>Trend Radar</div>
-              <div className={styles.logoSub}>Music · Primark Licensing</div>
+              <div className={styles.logoTitle}>Watch.it</div>
+              <div className={styles.logoSub}>Trend Radar · Buying &amp; Licensing</div>
             </div>
           </div>
+          {sysStatus && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 8 }}>
+              {sysStatus.connectors.gemini_ai && (
+                <ProvenanceBadge kind="ai" label="GEMINI 3.5 LITE" title="Gemini 3.5 Flash Lite AI active" />
+              )}
+              <ProvenanceBadge
+                kind="live"
+                label={sysStatus.connectors.youtube_api ? "LIVE · YT + RSS" : "LIVE · RSS"}
+                title={`Active live feeds: Google Trends RSS, Music Press RSS, Apple Music RSS${sysStatus.connectors.youtube_api ? ", YouTube Data API v3" : ""}${sysStatus.connectors.apify_social ? ", Apify Social" : ""}`}
+              />
+            </div>
+          )}
         </div>
         <div className={styles.headerRight}>
           {data?.refreshed_at && (
@@ -218,14 +246,16 @@ export default function DashboardPage() {
             </span>
           )}
           <button className={styles.addTrendBtn} onClick={() => setShowSubmit(true)}>
-            + Add Trend
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>add</span>
+            Add Trend
           </button>
           <button
             className={styles.backfillBtn}
             onClick={handleBackfill}
             disabled={backfilling || refreshing}
-            title="Fetch TikTok + Instagram social history via Apify"
+            title="Fetch 13-week historical video/social trajectory"
           >
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>history</span>
             {backfilling ? "Backfilling…" : "Backfill"}
           </button>
           <button
@@ -233,6 +263,7 @@ export default function DashboardPage() {
             onClick={() => setShowPreview(true)}
             disabled={refreshing}
           >
+            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>travel_explore</span>
             Preview
           </button>
           <button
@@ -240,11 +271,12 @@ export default function DashboardPage() {
             onClick={handleRefresh}
             disabled={refreshing}
           >
-            <span className={refreshing ? styles.spinnerIcon : styles.refreshIcon}>
-              {refreshing ? "○" : "↻"}
+            <span className={`material-symbols-rounded ${refreshing ? styles.spinnerIcon : ""}`} style={{ fontSize: 18 }}>
+              {refreshing ? "progress_activity" : "refresh"}
             </span>
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -264,6 +296,7 @@ export default function DashboardPage() {
             className={`${styles.regionTab} ${regionTab === r.code ? styles.activeTab : ""}`}
             onClick={() => {
               setRegionTab(r.code);
+              setRecFilter("ALL");
               setClusterFilter(null);
             }}
           >
@@ -273,6 +306,87 @@ export default function DashboardPage() {
       </nav>
 
       <main className={styles.main}>
+        {/* Executive KPI Strip (borderless M3 tonal pills) */}
+        {trends.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+            <button
+              type="button"
+              onClick={() => setRecFilter(recFilter === "BUY" ? "ALL" : "BUY")}
+              style={{
+                textAlign: "left",
+                padding: "14px 18px",
+                borderRadius: 20,
+                background: "var(--md-ext-buy-container)",
+                color: "var(--md-ext-on-buy-container)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
+                Accelerating · BUY
+              </span>
+              <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
+                {trends.filter((t) => t.recommendation === "BUY").length}
+              </span>
+            </button>
+            <div
+              style={{
+                padding: "14px 18px",
+                borderRadius: 20,
+                background: "var(--md-sys-color-primary-container)",
+                color: "var(--md-sys-color-on-primary-container)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
+                Signals Tracked
+              </span>
+              <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
+                {trends.length}
+              </span>
+            </div>
+            <div
+              style={{
+                padding: "14px 18px",
+                borderRadius: 20,
+                background: "var(--md-sys-color-surface-container)",
+                color: "var(--md-sys-color-on-surface)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--md-sys-color-on-surface-variant)" }}>
+                Cultural Waves
+              </span>
+              <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
+                {clusters.length}
+              </span>
+            </div>
+            <div
+              style={{
+                padding: "14px 18px",
+                borderRadius: 20,
+                background: "var(--md-ext-watch-container)",
+                color: "var(--md-ext-on-watch-container)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
+                Safety Advisories
+              </span>
+              <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
+                {trends.filter((t) => t.safety_advisory?.flagged).length}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Filter bar */}
         <div className={styles.filterBar}>
           <div className={styles.filterPills}>
@@ -327,12 +441,12 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {error && !isLoading && (
+        {error && !isLoading && !refreshing && (
           <div className={styles.emptyState}>
             <div className={styles.emptyIcon}>⚡</div>
             <div className={styles.emptyTitle}>No data yet</div>
             <div className={styles.emptyBody}>
-              Click <strong>Refresh</strong> to run the first discovery. This takes 3–8 minutes.
+              Click <strong>Refresh</strong> to run the first discovery (~20–45 seconds).
             </div>
           </div>
         )}
@@ -352,7 +466,7 @@ export default function DashboardPage() {
             <div className={styles.emptyIcon}>⏳</div>
             <div className={styles.emptyTitle}>Discovering trends…</div>
             <div className={styles.emptyBody}>
-              Collecting from Google Trends, YouTube, Reddit, TikTok and Instagram. Takes 3–8 minutes.
+              Scanning Google Trends, Music Press, Apple Music, YouTube &amp; Gemini Search Grounding (~20–45 seconds).
             </div>
           </div>
         )}

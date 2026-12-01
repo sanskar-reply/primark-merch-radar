@@ -1,19 +1,5 @@
+@use "m3-tokens";
 @use "variables" as *;
-@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap");
-
-:root {
-  --color-buy: #{$color-buy};
-  --color-watch: #{$color-watch};
-  --color-remove: #{$color-remove};
-  --color-advisory: #{$color-advisory};
-  --color-background: #{$color-background};
-  --color-surface: #{$color-surface};
-  --color-surface-raised: #{$color-surface-raised};
-  --color-border: #{$color-border};
-  --color-text-primary: #{$color-text-primary};
-  --color-text-secondary: #{$color-text-secondary};
-  --color-accent: #{$color-accent};
-}
 
 *,
 *::before,
@@ -28,12 +14,17 @@ html {
 }
 
 body {
-  font-family: $font-display;
-  background-color: $color-background;
-  color: $color-text-primary;
+  font-family: $font-body;
+  background-color: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-surface);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
+  transition: background-color 200ms var(--md-sys-motion-standard), color 200ms var(--md-sys-motion-standard);
+}
+
+h1, h2, h3, h4 {
+  font-family: $font-display;
 }
 
 a {
@@ -52,7 +43,25 @@ input {
   font-family: inherit;
 }
 
-// Skeleton animation
+.material-symbols-rounded {
+  font-family: "Material Symbols Rounded";
+  font-weight: 400;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 24;
+}
+
+// M3 Skeleton shimmer
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
@@ -65,11 +74,11 @@ input {
 .skeleton {
   background: linear-gradient(
     90deg,
-    $color-surface-raised 25%,
-    $color-border 50%,
-    $color-surface-raised 75%
+    var(--md-sys-color-surface-container) 25%,
+    var(--md-sys-color-surface-container-highest) 50%,
+    var(--md-sys-color-surface-container) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
-  border-radius: $radius-badge;
+  border-radius: var(--md-sys-shape-corner-lg);
 }

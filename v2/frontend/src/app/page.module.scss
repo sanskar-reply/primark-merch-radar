@@ -7,24 +7,28 @@
   background: $color-background;
 }
 
-// ── Header ─────────────────────────────────────
+// ── Header (M3 Top App Bar) ────────────────────
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: $space-4 $space-6;
-  border-bottom: 1px solid $color-border;
-  background: $color-surface;
+  min-height: 64px;
+  padding: 12px $space-6;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
   position: sticky;
   top: 0;
   z-index: 20;
+  gap: $space-4;
+  flex-wrap: wrap;
 }
 
 .headerLeft,
 .headerRight {
   display: flex;
   align-items: center;
-  gap: $space-4;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .logo {
@@ -34,109 +38,126 @@
 }
 
 .logoMark {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: $color-accent;
-  color: #fff;
-  font-size: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--md-sys-shape-corner-md);
+  background: var(--md-sys-color-brand);
+  color: #ffffff;
+  font-family: $font-display;
+  font-size: 18px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .logoTitle {
-  font-size: 15px;
-  font-weight: 700;
-  color: $color-text-primary;
-  line-height: 1.2;
+  font-family: $font-display;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.15;
 }
 
 .logoSub {
   font-size: 11px;
-  color: $color-text-secondary;
-  line-height: 1;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.1;
 }
 
 .refreshTime {
   font-size: 12px;
-  color: $color-text-muted;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .addTrendBtn {
-  padding: $space-2 $space-4;
-  background: none;
-  border: 1px solid $color-border;
-  border-radius: $radius-badge;
-  color: $color-text-secondary;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  background: var(--md-sys-color-primary-container);
+  border: none;
+  border-radius: var(--md-sys-shape-corner-lg);
+  color: var(--md-sys-color-on-primary-container);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 700;
   cursor: pointer;
-  transition: all $transition-fast;
+  box-shadow: var(--md-sys-elevation-1);
+  transition: box-shadow var(--md-sys-motion-fast), filter var(--md-sys-motion-fast);
 
   &:hover {
-    color: $color-accent;
-    border-color: $color-accent;
+    box-shadow: var(--md-sys-elevation-2);
+    filter: brightness(0.97);
   }
 }
 
 .backfillBtn {
-  padding: $space-2 $space-4;
-  background: none;
-  border: 1px solid $color-border;
-  border-radius: $radius-badge;
-  color: $color-text-muted;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: all $transition-fast;
+  transition: all var(--md-sys-motion-fast);
 
   &:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
   &:not(:disabled):hover {
-    border-color: $color-watch;
-    color: $color-watch;
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+    color: var(--md-sys-color-on-surface);
   }
 }
 
 .previewBtn {
-  padding: $space-2 $space-4;
-  background: none;
-  border: 1px solid $color-border;
-  border-radius: $radius-badge;
-  color: $color-text-secondary;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--md-sys-color-secondary-container);
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-on-secondary-container);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: all $transition-fast;
+  transition: all var(--md-sys-motion-fast);
 
   &:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
   &:not(:disabled):hover {
-    border-color: $color-accent;
-    color: $color-accent;
+    box-shadow: var(--md-sys-elevation-1);
   }
 }
 
 .refreshBtn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: $space-2;
-  padding: $space-2 $space-4;
-  background: $color-accent;
-  color: #fff;
-  border-radius: $radius-badge;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-radius: var(--md-sys-shape-corner-full);
   font-size: 13px;
-  font-weight: 600;
-  transition: opacity $transition-fast;
+  font-weight: 700;
+  transition: box-shadow var(--md-sys-motion-fast), opacity var(--md-sys-motion-fast);
 
   &:disabled {
     opacity: 0.6;
@@ -164,19 +185,21 @@
 
 // ── Banners ────────────────────────────────────
 .infoBanner {
-  background: rgba($color-watch, 0.08);
-  border-bottom: 1px solid rgba($color-watch, 0.25);
-  color: darken($color-watch, 20%);
+  background: var(--md-ext-watch-container);
+  border-bottom: 1px solid var(--md-ext-watch);
+  color: var(--md-ext-on-watch-container);
   padding: $space-3 $space-6;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .errorBanner {
-  background: rgba($color-remove, 0.08);
-  border-bottom: 1px solid rgba($color-remove, 0.2);
-  color: $color-remove;
+  background: var(--md-ext-remove-container);
+  border-bottom: 1px solid var(--md-ext-remove);
+  color: var(--md-ext-on-remove-container);
   padding: $space-3 $space-6;
   font-size: 13px;
+  font-weight: 500;
 }
 
 // ── Region tabs ────────────────────────────────
@@ -262,9 +285,9 @@
   }
 
   &.activeClusterPill {
-    background: rgba($color-accent, 0.1);
-    border-color: $color-accent;
-    color: $color-accent;
+    background: var(--md-sys-color-primary-container);
+    border-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary-container);
   }
 }
 

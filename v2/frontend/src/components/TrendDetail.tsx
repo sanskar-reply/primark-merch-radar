@@ -8,6 +8,8 @@ import styles from "./TrendDetail.module.scss";
 
 interface Props {
   trend: Trend;
+  onBackfill?: () => void;
+  backfilling?: boolean;
 }
 
 function round1(n: number) {
@@ -19,7 +21,22 @@ function fmtMomentum(n: number) {
   return (n > 0 ? "+" : "") + round1(n) + "%";
 }
 
-export default function TrendDetail({ trend }: Props) {
+function cleanSummary(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed?.summary === "string") return parsed.summary.trim();
+    } catch {
+      // ignore
+    }
+  }
+  return trimmed;
+}
+
+export default function TrendDetail({ trend, onBackfill, backfilling }: Props) {
+  const summaryText = cleanSummary(trend.summary);
   return (
     <div className={styles.container}>
       <div className={styles.header}>
@@ -64,7 +81,7 @@ export default function TrendDetail({ trend }: Props) {
         </a>
       )}
 
-      {trend.summary && <p className={styles.summary}>{trend.summary}</p>}
+      {summaryText && <p className={styles.summary}>{summaryText}</p>}
 
       <div className={styles.statsGrid}>
         <div className={styles.stat}>
@@ -98,6 +115,37 @@ export default function TrendDetail({ trend }: Props) {
         </div>
       </div>
 
+      {trend.evidence && trend.evidence.length > 0 && (
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Grounded Evidence &amp; Source Citations</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            {trend.evidence.map((ev, i) => (
+              <div
+                key={i}
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: 16,
+                  background: "var(--md-sys-color-surface-container)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--md-sys-color-primary)" }}>
+                  {ev.source}
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "var(--md-sys-color-on-surface)", fontFamily: "JetBrains Mono, monospace" }}>
+                  {ev.metric}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--md-sys-color-on-surface-variant)", lineHeight: 1.45 }}>
+                  {ev.detail}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className={styles.section}>
         <div className={styles.chartWrap}>
           <TrajectoryChart
@@ -106,6 +154,8 @@ export default function TrendDetail({ trend }: Props) {
             recommendation={trend.recommendation}
             peakValue={trend.peak_value}
             weeksSincePeak={trend.weeks_since_peak}
+            onBackfill={onBackfill}
+            backfilling={backfilling}
           />
         </div>
       </section>

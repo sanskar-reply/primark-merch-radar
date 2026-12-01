@@ -36,13 +36,12 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
     return () => document.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (force = false) => {
     if (!name.trim()) return;
     setError(null);
     setStep("validating");
 
-    // Brief pause so the user sees the validation step
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 400));
     setStep("fetching");
 
     try {
@@ -54,10 +53,11 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
       const trend = await submitTrend({
         name: name.trim(),
         hashtags: hashtagList.length > 0 ? hashtagList : undefined,
+        force,
       });
 
       setStep("done");
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 600));
       onSuccess(trend);
       onClose();
     } catch (e) {
@@ -85,10 +85,10 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
                   ref={inputRef}
                   className={styles.input}
                   type="text"
-                  placeholder="e.g. Chappell Roan, Glastonbury, Brat Summer"
+                  placeholder="e.g. Jude Bellingham, Chappell Roan, Blokecore"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+                  onKeyDown={(e) => e.key === "Enter" && handleSubmit(false)}
                 />
               </div>
 
@@ -105,7 +105,23 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
               </div>
 
               {error && (
-                <div className={styles.errorMsg}>{error}</div>
+                <div className={styles.errorMsg}>
+                  <div>{error}</div>
+                  <button
+                    type="button"
+                    onClick={() => handleSubmit(true)}
+                    style={{
+                      marginTop: 8,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: "var(--md-sys-color-primary)",
+                      textDecoration: "underline",
+                      display: "block",
+                    }}
+                  >
+                    Buyer Override: Add to Watch.it anyway →
+                  </button>
+                </div>
               )}
             </>
           )}
@@ -130,7 +146,7 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
             <button className={styles.cancelBtn} onClick={onClose}>Cancel</button>
             <button
               className={styles.submitBtn}
-              onClick={handleSubmit}
+              onClick={() => handleSubmit(false)}
               disabled={!name.trim()}
             >
               Validate &amp; Add

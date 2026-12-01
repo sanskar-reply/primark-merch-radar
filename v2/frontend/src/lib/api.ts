@@ -1,7 +1,6 @@
-import type { DashboardResponse, OraclePreviewResponse, RefreshJob, SubmitTrendRequest, Trend, TrendDesignResponse } from "./types";
+import type { DashboardResponse, OraclePreviewResponse, RefreshJob, SubmitTrendRequest, SystemStatus, Trend, TrendDesignResponse } from "./types";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export async function fetchDashboard(region?: string): Promise<DashboardResponse> {
   const url = region ? `${API_BASE}/trends?region=${region}` : `${API_BASE}/trends`;
@@ -45,8 +44,21 @@ export async function fetchRefreshStatus(jobId: string): Promise<RefreshJob> {
   return res.json();
 }
 
-export async function fetchTrendDesign(trendId: string): Promise<TrendDesignResponse> {
-  const res = await fetch(`${API_BASE}/trends/${trendId}/design`);
+export async function fetchTrendDesign(trendId: string, force = false): Promise<TrendDesignResponse> {
+  const qs = force ? "?force=true" : "";
+  const res = await fetch(`${API_BASE}/trends/${trendId}/design${qs}`);
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.json();
+}
+
+export async function fetchSystemStatus(): Promise<SystemStatus> {
+  const res = await fetch(`${API_BASE}/status`);
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.json();
+}
+
+export async function backfillSingleTrend(trendId: string): Promise<Trend> {
+  const res = await fetch(`${API_BASE}/trends/${trendId}/backfill`, { method: "POST" });
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 }

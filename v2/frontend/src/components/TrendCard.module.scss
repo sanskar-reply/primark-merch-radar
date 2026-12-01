@@ -3,48 +3,23 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: $space-2;
-  padding: $space-4;
-  background: $color-surface;
-  border-radius: $radius-card;
-  border: 1px solid $color-border;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: 18px 20px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border-radius: var(--md-sys-shape-corner-lg);
+  border: none;
+  box-shadow: var(--md-sys-elevation-1);
   cursor: pointer;
-  transition: transform $transition-fast, box-shadow $transition-fast;
+  transition: transform var(--md-sys-motion-fast), box-shadow var(--md-sys-motion-fast), background-color var(--md-sys-motion-fast);
   text-decoration: none;
   color: inherit;
   position: relative;
   overflow: hidden;
 
-  // Coloured top accent line instead of left border
-  &::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    border-radius: $radius-card $radius-card 0 0;
-  }
-
-  &[data-rec="buy"]::before {
-    background: $color-buy;
-  }
-
-  &[data-rec="watch"]::before {
-    background: $color-watch;
-  }
-
-  &[data-rec="remove"]::before {
-    background: $color-remove;
-  }
-
-  &[data-rec="stale"]::before {
-    background: $color-border;
-  }
-
   &:hover {
-    transform: translateY(-3px);
-    box-shadow: $shadow-elevated;
+    transform: translateY(-2px);
+    box-shadow: var(--md-sys-elevation-2);
   }
 }
 
@@ -135,7 +110,8 @@
   font-size: 11px;
   font-weight: 600;
   color: $color-accent;
-  background: rgba($color-accent, 0.1);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
   border-radius: $radius-pill;
   padding: 2px $space-3;
   white-space: nowrap;

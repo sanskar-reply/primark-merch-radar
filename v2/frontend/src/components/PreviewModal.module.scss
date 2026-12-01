@@ -229,12 +229,12 @@
 
 .momentumBadge {
   &.m_breaking {
-    background: rgba($color-buy, 0.12);
+    background: var(--md-ext-buy-container);
     color: $color-buy;
   }
 
   &.m_rising {
-    background: rgba($color-watch, 0.12);
+    background: var(--md-ext-watch-container);
     color: $color-watch;
   }
 
@@ -250,7 +250,7 @@
 }
 
 .geoBadge {
-  background: rgba($color-accent, 0.1);
+  background: var(--md-sys-color-primary-container);
   color: $color-accent;
 }
 
@@ -323,7 +323,7 @@
   transition: all $transition-fast;
 
   &:hover {
-    background: rgba($color-watch, 0.08);
+    background: var(--md-ext-watch-container);
   }
 }
 

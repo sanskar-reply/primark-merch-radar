@@ -1,0 +1,37 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px 0 7px;
+  border-radius: var(--md-sys-shape-corner-sm);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.icon {
+  font-size: 14px !important;
+}
+
+.live {
+  background: var(--md-ext-live-container);
+  color: var(--md-ext-live);
+}
+
+.ai {
+  background: var(--md-ext-ai-container);
+  color: var(--md-ext-ai);
+}
+
+.cached {
+  background: var(--md-ext-cached-container);
+  color: var(--md-ext-cached);
+}
+
+.fallback {
+  background: var(--md-ext-watch-container);
+  color: var(--md-ext-watch);
+}

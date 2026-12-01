@@ -27,8 +27,9 @@
 }
 
 .advisoryBanner {
-  background: rgba($color-advisory, 0.1);
-  border: 1px solid rgba($color-advisory, 0.3);
+  background: var(--md-ext-watch-container);
+  border: 1px solid var(--md-ext-watch);
+  color: var(--md-ext-on-watch-container);
   border-radius: $radius-badge;
   padding: $space-3 $space-4;
   font-size: 13px;
@@ -73,7 +74,7 @@
 .hasTooltip {
   position: relative;
   cursor: help;
-  text-decoration: underline dotted rgba($color-text-secondary, 0.5);
+  text-decoration: underline dotted var(--md-sys-color-outline);
   text-underline-offset: 2px;
 
   &::after {
@@ -223,13 +224,13 @@
   }
 
   &.rising {
-    background: rgba($color-accent, 0.1);
-    border-color: rgba($color-accent, 0.25);
-    color: $color-accent;
+    background: var(--md-sys-color-primary-container);
+    border-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary-container);
 
     &:hover {
       border-color: $color-accent;
-      background: rgba($color-accent, 0.18);
+      background: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
     }
   }
 }

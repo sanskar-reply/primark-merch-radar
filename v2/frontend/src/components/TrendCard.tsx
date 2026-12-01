@@ -25,12 +25,24 @@ interface Props {
   trend: Trend;
 }
 
+function cleanSummary(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed?.summary === "string") return parsed.summary.trim();
+    } catch {
+      // ignore
+    }
+  }
+  return trimmed;
+}
+
 export default function TrendCard({ trend }: Props) {
   const daysMissing = daysSince(trend.last_seen_at);
   const isStale = daysMissing !== null && daysMissing >= STALE_DAYS;
-  const summaryExcerpt = trend.summary
-    ? trend.summary.split(".")[0].slice(0, 72)
-    : null;
+  const summaryExcerpt = cleanSummary(trend.summary);
 
   return (
     <Link

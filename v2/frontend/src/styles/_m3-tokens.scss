@@ -1,0 +1,194 @@
+// =============================================================================
+// Material Design 3 (M3) Design Token System — Official Primark Watch.it Palette
+// Source tokens: colors.constant.ts
+//   COLOR_PRIMARY: #00AFDB | COLOR_BLUE_BRAND_50: #7FD6EC
+//   COLOR_ADDITIONAL_WARM_GRAY_3U: #F5F3F2 | COLOR_ADDITIONAL_ALABASTER: #F4F1E6
+//   COLOR_PASTEL_OYSTER_BAY: #DDF0F3 | COLOR_PASTEL_WILLOW_BROOK: #E4EFD3
+//   COLOR_PASTEL_ISLAND_SPICE: #F6ECDD | COLOR_PASTEL_AMOUR: #FCEBEC
+//   COLOR_SUCCESS: #2C7D3D | COLOR_WARNING: #E56800 | COLOR_ERROR: #D0050C
+// =============================================================================
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  // Primary (Official Primark Brand Blue #00AFDB)
+  --md-sys-color-primary: #007ea0;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #ddf0f3; // Oyster Bay
+  --md-sys-color-on-primary-container: #00202b;
+  --md-sys-color-brand: #00afdb;             // COLOR_PRIMARY
+  --md-sys-color-brand-soft: #7fd6ec;        // COLOR_BLUE_BRAND_50
+
+  // Secondary (Warm Primark Editorial Slate)
+  --md-sys-color-secondary: #404040;         // COLOR_GREYSCALE_NTA_BLACK_75
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #f4f1e6; // Alabaster
+  --md-sys-color-on-secondary-container: #1f1e1b;
+
+  // Tertiary (AI / Gemini Violet)
+  --md-sys-color-tertiary: #5d5386;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ebe5ff;
+  --md-sys-color-on-tertiary-container: #1c1636;
+
+  // Error (Official Venetian Red #D0050C / Amour #FCEBEC)
+  --md-sys-color-error: #d0050c;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #fcebec;
+  --md-sys-color-on-error-container: #410002;
+
+  // Surface Hierarchy (M3 Tonal Layering — Warm Gray 3U & Alabaster)
+  --md-sys-color-background: #f5f3f2;        // Warm Gray 3U
+  --md-sys-color-on-background: #141414;
+  --md-sys-color-surface: #f5f3f2;
+  --md-sys-color-on-surface: #141414;
+  --md-sys-color-on-surface-variant: #404040;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #faf8f7;
+  --md-sys-color-surface-container: #f4f1e6; // Alabaster
+  --md-sys-color-surface-container-high: #ece9e4;
+  --md-sys-color-surface-container-highest: #e4e1dc;
+
+  // Outlines & Scrim (subtle — de-boxified M3)
+  --md-sys-color-outline: #808080;
+  --md-sys-color-outline-variant: rgba(0, 0, 0, 0.08);
+  --md-sys-color-scrim: rgba(0, 0, 0, 0.36);
+
+  // Inverse (M3 Snackbars)
+  --md-sys-color-inverse-surface: #222426;
+  --md-sys-color-inverse-on-surface: #f5f3f2;
+  --md-sys-color-inverse-primary: #7fd6ec;
+
+  // Semantic Signal Tokens (Official Primark Status Colors)
+  --md-ext-buy: #2c7d3d;                     // COLOR_SUCCESS
+  --md-ext-buy-container: #e4efd3;           // Willow Brook
+  --md-ext-on-buy-container: #113819;
+
+  --md-ext-watch: #e56800;                   // Mango Tango / Warning
+  --md-ext-watch-container: #f6ecdd;         // Island Spice
+  --md-ext-on-watch-container: #4f2200;
+
+  --md-ext-remove: #d0050c;                  // Venetian Red / Error
+  --md-ext-remove-container: #fcebec;        // Amour
+  --md-ext-on-remove-container: #5c0004;
+
+  // Provenance Chip Tokens
+  --md-ext-live: #2c7d3d;
+  --md-ext-live-container: #e4efd3;
+  --md-ext-ai: #58449c;
+  --md-ext-ai-container: #ece6ff;
+  --md-ext-cached: #404040;
+  --md-ext-cached-container: #eaeaea;
+
+  // Legacy CSS variable bridge
+  --color-buy: var(--md-ext-buy);
+  --color-watch: var(--md-ext-watch);
+  --color-remove: var(--md-ext-remove);
+  --color-advisory: var(--md-ext-watch);
+  --color-background: var(--md-sys-color-background);
+  --color-surface: var(--md-sys-color-surface-container-lowest);
+  --color-surface-raised: var(--md-sys-color-surface-container);
+  --color-border: var(--md-sys-color-outline-variant);
+  --color-text-primary: var(--md-sys-color-on-surface);
+  --color-text-secondary: var(--md-sys-color-on-surface-variant);
+  --color-accent: var(--md-sys-color-brand);
+
+  // M3 Soft Tonal Elevation
+  --md-sys-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --md-sys-elevation-2: 0 4px 14px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --md-sys-elevation-3: 0 10px 28px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+
+  // Shape Scale
+  --md-sys-shape-corner-xs: 4px;
+  --md-sys-shape-corner-sm: 8px;
+  --md-sys-shape-corner-md: 12px;
+  --md-sys-shape-corner-lg: 20px;
+  --md-sys-shape-corner-xl: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  // Motion
+  --md-sys-motion-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-medium: 250ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --md-sys-color-primary: #7fd6ec;           // COLOR_BLUE_BRAND_50
+  --md-sys-color-on-primary: #003544;
+  --md-sys-color-primary-container: #004e64;
+  --md-sys-color-on-primary-container: #ddf0f3;
+  --md-sys-color-brand: #00afdb;
+  --md-sys-color-brand-soft: #7fd6ec;
+
+  --md-sys-color-secondary: #c4c9cd;
+  --md-sys-color-on-secondary: #222629;
+  --md-sys-color-secondary-container: #2a2f33;
+  --md-sys-color-on-secondary-container: #e4e7ea;
+
+  --md-sys-color-tertiary: #cac1ea;
+  --md-sys-color-on-tertiary: #312c4c;
+  --md-sys-color-tertiary-container: #484264;
+  --md-sys-color-on-tertiary-container: #e6deff;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #fcebec;
+
+  --md-sys-color-background: #0e1215;
+  --md-sys-color-on-background: #e6eaed;
+  --md-sys-color-surface: #0e1215;
+  --md-sys-color-on-surface: #e6eaed;
+  --md-sys-color-on-surface-variant: #b8c0c6;
+  --md-sys-color-surface-container-lowest: #14191d;
+  --md-sys-color-surface-container-low: #171d22;
+  --md-sys-color-surface-container: #1d242a;
+  --md-sys-color-surface-container-high: #252d34;
+  --md-sys-color-surface-container-highest: #2e3740;
+
+  --md-sys-color-outline: #7e878e;
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.08);
+  --md-sys-color-scrim: rgba(0, 0, 0, 0.65);
+
+  --md-sys-color-inverse-surface: #e6eaed;
+  --md-sys-color-inverse-on-surface: #1d242a;
+  --md-sys-color-inverse-primary: #007ea0;
+
+  --md-ext-buy: #67dd9b;
+  --md-ext-buy-container: #0c4724;
+  --md-ext-on-buy-container: #e4efd3;
+
+  --md-ext-watch: #ffb951;
+  --md-ext-watch-container: #5c2e00;
+  --md-ext-on-watch-container: #f6ecdd;
+
+  --md-ext-remove: #ff898b;
+  --md-ext-remove-container: #7a0006;
+  --md-ext-on-remove-container: #fcebec;
+
+  --md-ext-live: #67dd9b;
+  --md-ext-live-container: #0c4724;
+  --md-ext-ai: #d4c6ff;
+  --md-ext-ai-container: #3d2e75;
+  --md-ext-cached: #b8c0c6;
+  --md-ext-cached-container: #252d34;
+
+  --color-buy: var(--md-ext-buy);
+  --color-watch: var(--md-ext-watch);
+  --color-remove: var(--md-ext-remove);
+  --color-advisory: var(--md-ext-watch);
+  --color-background: var(--md-sys-color-background);
+  --color-surface: var(--md-sys-color-surface-container-lowest);
+  --color-surface-raised: var(--md-sys-color-surface-container-high);
+  --color-border: var(--md-sys-color-outline-variant);
+  --color-text-primary: var(--md-sys-color-on-surface);
+  --color-text-secondary: var(--md-sys-color-on-surface-variant);
+  --color-accent: var(--md-sys-color-brand);
+
+  --md-sys-elevation-1: 0 2px 6px rgba(0, 0, 0, 0.30);
+  --md-sys-elevation-2: 0 6px 18px rgba(0, 0, 0, 0.40);
+  --md-sys-elevation-3: 0 12px 30px rgba(0, 0, 0, 0.50);
+}
