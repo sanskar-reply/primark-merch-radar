@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Recommendation(str, Enum):
@@ -137,8 +137,9 @@ class TrendDesignResponse(BaseModel):
 
 
 class SubmitTrendRequest(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1, max_length=80)
     hashtags: list[str] | None = None
+    region: str | None = None
     force: bool = False
 
 

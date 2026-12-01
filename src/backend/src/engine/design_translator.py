@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import re
 
 from src.cache import cache_get, cache_set
 from src.engine import llm
@@ -10,6 +11,16 @@ from src.engine import llm
 logger = logging.getLogger(__name__)
 
 _GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image")
+
+
+def _sanitize_svg(svg: str) -> str:
+    """Strip any active script/event-handler/foreignObject vectors from LLM-generated SVGs."""
+    if not svg:
+        return ""
+    cleaned = re.sub(r"<\s*(script|iframe|foreignObject)\b[^>]*>.*?<\s*/\s*\1\s*>", "", svg, flags=re.I | re.S)
+    cleaned = re.sub(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"javascript\s*:", "", cleaned, flags=re.I)
+    return cleaned.strip()
 
 
 def _generate_garment_image(
@@ -143,7 +154,7 @@ async def translate_trend_to_design(
             "aesthetic": aesthetic,
             "search_keyword": data.get("search_keyword", ""),
             "product_title": product_title,
-            "svg": data.get("product_svg", _FALLBACK_BY_DEMO[demographic][3]),
+            "svg": _sanitize_svg(data.get("product_svg", _FALLBACK_BY_DEMO[demographic][3])),
             "image_data_url": image_data_url,
             "demographic": demographic,
             "provenance": "ai",

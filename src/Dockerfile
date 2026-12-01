@@ -40,9 +40,11 @@ COPY backend/scripts /app/backend/scripts
 # Copy built frontend
 COPY --from=frontend-builder /app/frontend /app/frontend
 
-# Entrypoint script
+# Entrypoint script & non-root user hardening
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
-RUN chmod +x /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh \
+    && adduser --system --uid 1001 --group appuser \
+    && chown -R appuser:appuser /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -51,5 +53,6 @@ ENV BACKEND_INTERNAL_URL=http://127.0.0.1:8000
 ENV CACHE_DB_PATH=/tmp/cache.db
 ENV PYTHONUNBUFFERED=1
 
+USER appuser
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

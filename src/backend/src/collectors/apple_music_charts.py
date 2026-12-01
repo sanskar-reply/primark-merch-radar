@@ -17,9 +17,14 @@ _BASE = "https://rss.marketingtools.apple.com/api/v2/{cc}/music/most-played/50/s
 # Apple Music uses lowercase ISO 3166-1 alpha-2 codes
 _GEO_TO_CC = {
     "GB": "gb",
+    "IE": "ie",
     "ES": "es",
     "FR": "fr",
     "PL": "pl",
+    "DE": "de",
+    "IT": "it",
+    "NL": "nl",
+    "US": "us",
 }
 
 

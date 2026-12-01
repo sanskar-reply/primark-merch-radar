@@ -15,10 +15,17 @@ export async function fetchTrend(id: string): Promise<Trend> {
   return res.json();
 }
 
-export async function triggerRefresh(region?: string, dryRun?: boolean): Promise<RefreshJob> {
+export async function triggerRefresh(
+  region?: string,
+  dryRun?: boolean,
+  demographic?: string,
+  days?: number
+): Promise<RefreshJob> {
   const params = new URLSearchParams();
   if (region) params.set("region", region);
   if (dryRun) params.set("dry_run", "true");
+  if (demographic && demographic !== "all") params.set("demographic", demographic);
+  if (days && days !== 90) params.set("days", String(days));
   const qs = params.toString();
   const url = qs ? `${API_BASE}/refresh?${qs}` : `${API_BASE}/refresh`;
   const res = await fetch(url, { method: "POST" });

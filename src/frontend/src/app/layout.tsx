@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "@/styles/globals.scss";
 
 export const metadata: Metadata = {
-  title: "Primark Trend Radar · Material 3",
-  description: "AI-powered music & pop-culture trend discovery and licensing radar for Primark",
+  title: "Primark Watch.it · Trend Radar",
+  description: "AI-powered cultural trend discovery, grounded evidence, and buying radar for Primark",
 };
 
 const THEME_INIT_SCRIPT = `

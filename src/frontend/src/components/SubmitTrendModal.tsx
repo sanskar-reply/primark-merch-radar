@@ -8,6 +8,7 @@ import styles from "./SubmitTrendModal.module.scss";
 interface Props {
   onClose: () => void;
   onSuccess: (trend: Trend) => void;
+  activeRegion?: string;
 }
 
 type Step = "input" | "validating" | "fetching" | "done" | "error";
@@ -20,7 +21,7 @@ const STEP_LABELS: Record<Step, string> = {
   error: "",
 };
 
-export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
+export default function SubmitTrendModal({ onClose, onSuccess, activeRegion }: Props) {
   const [name, setName] = useState("");
   const [hashtags, setHashtags] = useState("");
   const [step, setStep] = useState<Step>("input");
@@ -53,6 +54,7 @@ export default function SubmitTrendModal({ onClose, onSuccess }: Props) {
       const trend = await submitTrend({
         name: name.trim(),
         hashtags: hashtagList.length > 0 ? hashtagList : undefined,
+        region: activeRegion && activeRegion !== "ALL" ? activeRegion : "GB",
         force,
       });
 

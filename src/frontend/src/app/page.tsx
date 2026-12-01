@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import {
   fetchBackfillStatus,
@@ -30,9 +31,26 @@ type RecFilter = Recommendation | "ALL";
 const REGIONS = [
   { code: "ALL", label: "All Markets" },
   { code: "GB", label: "🇬🇧 UK" },
+  { code: "IE", label: "🇮🇪 Ireland" },
   { code: "ES", label: "🇪🇸 Spain" },
   { code: "FR", label: "🇫🇷 France" },
   { code: "PL", label: "🇵🇱 Poland" },
+  { code: "DE", label: "🇩🇪 Germany" },
+  { code: "IT", label: "🇮🇹 Italy" },
+  { code: "US", label: "🇺🇸 US" },
+];
+
+const DEMOGRAPHICS = [
+  { code: "all", label: "All Ages" },
+  { code: "gen_z", label: "Gen Z (15–25)" },
+  { code: "millennial", label: "Millennials (26–40)" },
+  { code: "kids_family", label: "Kids & Family" },
+];
+
+const TIME_WINDOWS = [
+  { days: 7, label: "7d" },
+  { days: 30, label: "30d" },
+  { days: 90, label: "90d" },
 ];
 
 function formatAge(iso: string): string {
@@ -45,7 +63,10 @@ function formatAge(iso: string): string {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [regionTab, setRegionTab] = useState<string>("ALL");
+  const [demographic, setDemographic] = useState<string>("all");
+  const [timeWindow, setTimeWindow] = useState<number>(90);
 
   const { data, error, isLoading, mutate } = useSWR<DashboardResponse>(
     ["dashboard", regionTab],
@@ -101,10 +122,11 @@ export default function DashboardPage() {
     mutate(
       (current) =>
         current
-          ? { ...current, trends: [...current.trends, trend] }
+          ? { ...current, trends: [trend, ...current.trends.filter((t) => t.id !== trend.id)] }
           : current,
       { revalidate: false }
     );
+    router.push(`/trend/${trend.id}`);
   };
 
   const stopPolling = useCallback(() => {
@@ -161,7 +183,12 @@ export default function DashboardPage() {
     setRefreshing(true);
     setRefreshError(null);
     try {
-      const job: RefreshJob = await triggerRefresh(regionTab === "ALL" ? undefined : regionTab);
+      const job: RefreshJob = await triggerRefresh(
+        regionTab === "ALL" ? undefined : regionTab,
+        false,
+        demographic,
+        timeWindow
+      );
       if (!job.job_id) {
         setRefreshing(false);
         return;
@@ -289,20 +316,65 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <nav className={styles.regionTabs}>
-        {REGIONS.map((r) => (
-          <button
-            key={r.code}
-            className={`${styles.regionTab} ${regionTab === r.code ? styles.activeTab : ""}`}
-            onClick={() => {
-              setRegionTab(r.code);
-              setRecFilter("ALL");
-              setClusterFilter(null);
+      <nav className={styles.regionTabs} style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", overflowX: "auto" }}>
+          {REGIONS.map((r) => (
+            <button
+              key={r.code}
+              className={`${styles.regionTab} ${regionTab === r.code ? styles.activeTab : ""}`}
+              onClick={() => {
+                setRegionTab(r.code);
+                setRecFilter("ALL");
+                setClusterFilter(null);
+              }}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", flexShrink: 0 }}>
+          <select
+            aria-label="Target Age Group"
+            value={demographic}
+            onChange={(e) => setDemographic(e.target.value)}
+            style={{
+              height: 32,
+              padding: "0 10px",
+              borderRadius: 9999,
+              border: "1px solid var(--md-sys-color-outline-variant)",
+              background: "var(--md-sys-color-surface-container)",
+              color: "var(--md-sys-color-on-surface)",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
             }}
           >
-            {r.label}
-          </button>
-        ))}
+            {DEMOGRAPHICS.map((d) => (
+              <option key={d.code} value={d.code}>{d.label}</option>
+            ))}
+          </select>
+          <div style={{ display: "inline-flex", borderRadius: 9999, background: "var(--md-sys-color-surface-container)", padding: 2 }}>
+            {TIME_WINDOWS.map((tw) => (
+              <button
+                key={tw.days}
+                type="button"
+                onClick={() => setTimeWindow(tw.days)}
+                style={{
+                  height: 28,
+                  padding: "0 10px",
+                  borderRadius: 9999,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  background: timeWindow === tw.days ? "var(--md-sys-color-primary)" : "transparent",
+                  color: timeWindow === tw.days ? "var(--md-sys-color-on-primary)" : "var(--md-sys-color-on-surface-variant)",
+                  transition: "all 150ms ease",
+                }}
+              >
+                {tw.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </nav>
 
       <main className={styles.main}>
@@ -519,6 +591,7 @@ export default function DashboardPage() {
 
       {showSubmit && (
         <SubmitTrendModal
+          activeRegion={regionTab}
           onClose={() => setShowSubmit(false)}
           onSuccess={handleTrendSubmitted}
         />

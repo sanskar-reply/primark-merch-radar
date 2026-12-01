@@ -40,16 +40,27 @@ def _cache_key(region: str | None) -> str:
     return f"dashboard_snapshot:{region.upper()}" if region else "dashboard_snapshot"
 
 
-async def run_discovery(region: str | None = None, dry_run: bool = False) -> DashboardResponse:
+async def run_discovery(
+    region: str | None = None,
+    dry_run: bool = False,
+    demographic: str = "all",
+    days: int = 90,
+) -> DashboardResponse:
     """
     Run the full discovery pipeline.
 
     dry_run=True skips Phase 2 (YouTube / Apify / Instagram) and goes straight
-    from oracle keywords into the classifier. Use this to validate oracle quality
-    and classifier changes without spending any Apify or YouTube quota.
+    from oracle keywords into the classifier.
+    demographic: 'all' | 'gen_z' | 'millennial' | 'kids_family'
+    days: 7 | 30 | 90
     """
     regions = [region.upper()] if region else _ALL_REGIONS
-    logger.info("Starting discovery pipeline (regions: %s)", regions)
+    logger.info(
+        "Starting discovery pipeline (regions: %s, demographic: %s, days: %d)",
+        regions,
+        demographic,
+        days,
+    )
     started_at = datetime.utcnow().isoformat()
 
     # ── Phase 1: Oracle — English RSS + regional Google Trends ───────────────

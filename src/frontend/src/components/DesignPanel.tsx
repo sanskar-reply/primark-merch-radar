@@ -126,9 +126,12 @@ export default function DesignPanel({ trendId, trendName }: Props) {
                   }}
                 />
               ) : (
-                <div
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeConcept.svg)}`}
+                  alt={activeConcept.product_title}
                   className={styles.svgContainer}
-                  dangerouslySetInnerHTML={{ __html: activeConcept.svg }}
+                  style={{ width: 200, height: 200, objectFit: "contain" }}
                 />
               )}
             </div>

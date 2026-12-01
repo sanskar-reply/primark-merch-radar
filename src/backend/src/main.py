@@ -28,11 +28,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
+_disable_docs = os.getenv("DISABLE_DOCS", "false").lower() in ("true", "1", "yes")
+
 app = FastAPI(
-    title="Primark Trend Radar",
-    description="Music trend discovery and buy signal API",
-    version="0.1.0",
+    title="Primark Watch.it · Trend Radar API",
+    description="Cultural trend discovery, grounded evidence, and buy signal API",
+    version="1.0.0",
     lifespan=lifespan,
+    docs_url=None if _disable_docs else "/docs",
+    redoc_url=None,
+    openapi_url=None if _disable_docs else "/openapi.json",
 )
 
 allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")

@@ -145,6 +145,7 @@ export interface TrendDesignResponse {
 export interface SubmitTrendRequest {
   name: string;
   hashtags?: string[];
+  region?: string;
   force?: boolean;
 }
 

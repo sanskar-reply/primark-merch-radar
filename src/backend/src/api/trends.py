@@ -66,10 +66,16 @@ def _hydrate_trend(trend: Trend) -> Trend:
 _refresh_jobs: dict[str, dict] = {}
 
 
-async def _run_discovery_job(job_id: str, region: str | None, dry_run: bool = False) -> None:
+async def _run_discovery_job(
+    job_id: str,
+    region: str | None,
+    dry_run: bool = False,
+    demographic: str = "all",
+    days: int = 90,
+) -> None:
     try:
         _refresh_jobs[job_id]["status"] = "running"
-        await run_discovery(region=region, dry_run=dry_run)
+        await run_discovery(region=region, dry_run=dry_run, demographic=demographic, days=days)
         _refresh_jobs[job_id]["status"] = "done"
         _refresh_jobs[job_id]["finished_at"] = datetime.utcnow().isoformat()
     except Exception as e:
@@ -280,6 +286,8 @@ async def trigger_refresh(
     background_tasks: BackgroundTasks,
     region: str | None = Query(default=None),
     dry_run: bool = Query(default=False),
+    demographic: str = Query(default="all"),
+    days: int = Query(default=90),
 ) -> dict:
     region_upper = region.upper() if region else None
 
@@ -297,10 +305,19 @@ async def trigger_refresh(
         "status": "running",
         "region": region_upper,
         "dry_run": dry_run,
+        "demographic": demographic,
+        "days": days,
         "started_at": datetime.utcnow().isoformat(),
     }
-    background_tasks.add_task(_run_discovery_job, job_id, region_upper, dry_run)
-    return {"job_id": job_id, "status": "running", "region": region_upper or "ALL", "dry_run": dry_run}
+    background_tasks.add_task(_run_discovery_job, job_id, region_upper, dry_run, demographic, days)
+    return {
+        "job_id": job_id,
+        "status": "running",
+        "region": region_upper or "ALL",
+        "dry_run": dry_run,
+        "demographic": demographic,
+        "days": days,
+    }
 
 
 @router.post("/backfill")

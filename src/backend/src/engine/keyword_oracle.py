@@ -10,17 +10,27 @@ logger = logging.getLogger(__name__)
 # Region display names — no cultural preloading, just country identity for framing
 _REGION_NAMES = {
     "GB": "United Kingdom",
+    "IE": "Ireland",
     "ES": "Spain",
     "FR": "France",
     "PL": "Poland",
+    "DE": "Germany",
+    "IT": "Italy",
+    "NL": "Netherlands",
+    "US": "United States",
 }
 
 # Prompt languages per region — LLMs reason better about local culture in the local language
 _REGION_LANGS = {
     "GB": "English",
+    "IE": "English",
     "ES": "Spanish",
     "FR": "French",
     "PL": "Polish",
+    "DE": "English",
+    "IT": "English",
+    "NL": "English",
+    "US": "English",
 }
 
 # Region-language prompts for the regional oracle (no scene preloading)
