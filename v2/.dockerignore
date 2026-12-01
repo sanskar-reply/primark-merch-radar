@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/.venv
+**/.env
+**/.env.*
+**/__pycache__
+**/.pytest_cache
+**/data/*.db*
+.DS_Store
+*.log
