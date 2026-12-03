@@ -1,8 +1,8 @@
 """
-Background job that enriches trend trajectories with real social history.
-Runs after main discovery. Fetches per-source weekly post counts (Instagram,
-YouTube) and stores them under a dedicated cache key. The enricher attaches
-this as `social_history` on the Trend on the next dashboard read.
+Automatic 13-week YouTube trajectory loader (replaces manual Apify backfill).
+Runs automatically inside discovery (with 24h caching and a safe per-refresh
+uncached cap to stay within YouTube Data API v3's 10,000 units/day free tier)
+and on first open if a trend is not yet cached.
 """
 
 import asyncio
@@ -11,71 +11,86 @@ import logging
 from src.cache import cache_get, cache_set
 from src.collectors.social_history import (
     build_social_history,
-    fetch_instagram_history,
-    fetch_tiktok_history,
     fetch_youtube_history,
+    is_youtube_history_cached,
 )
 
 logger = logging.getLogger(__name__)
 
-_TTL = 86400  # 24 hours — guard against repeated Apify runs
+_TTL = 86400  # 24 hours
+_MAX_UNCACHED_PER_REFRESH = 15  # 15 * 400 units = 6,000 units max per cold refresh
 
 
 def _history_key(slug: str) -> str:
     return f"v3_social_history:{slug}"
 
 
-def _top_post_key(slug: str) -> str:
-    return f"top_post:{slug}"
-
-
 def get_social_history(slug: str) -> list[dict] | None:
     return cache_get(_history_key(slug))
 
 
-def get_top_post(slug: str) -> dict | None:
-    return cache_get(_top_post_key(slug))
-
-
-async def backfill_trajectory(slug: str, name: str) -> None:
-    """Fetch and cache social history + top post for a single trend."""
-    if cache_get(_history_key(slug)) is not None:
-        return  # fresh within 24h — skip
-
-    if cache_get("apify_quota_exhausted"):
-        logger.warning("Apify quota exhausted — skipping live Apify fetch for %s", name)
-        return
+async def backfill_trajectory(slug: str, name: str, force: bool = False) -> list[dict]:
+    """Fetch and cache 13-week YouTube history for a single trend."""
+    if not force:
+        cached = cache_get(_history_key(slug))
+        if cached is not None:
+            return cached
 
     try:
-        ig_result, yt_weekly, tt_weekly = await asyncio.gather(
-            asyncio.to_thread(fetch_instagram_history, name),
-            asyncio.to_thread(fetch_youtube_history, name),
-            asyncio.to_thread(fetch_tiktok_history, name),
-        )
-        ig_weekly, top_post = ig_result
-
-        history = build_social_history(ig_weekly, yt_weekly, tt_weekly)
-        total = sum(p["instagram"] + p["youtube"] + p["tiktok"] for p in history)
-
+        yt_weekly = await asyncio.to_thread(fetch_youtube_history, name)
+        history = build_social_history(yt_weekly)
+        total = sum(p["youtube"] for p in history)
         cache_set(_history_key(slug), history, ttl_seconds=_TTL)
         logger.info(
-            "Social history backfilled for %s: %d weeks, %d total posts",
+            "YouTube 13w history loaded for %s: %d weeks, %d videos",
             name,
             len(history),
             total,
         )
-
-        if top_post:
-            cache_set(_top_post_key(slug), top_post, ttl_seconds=_TTL)
-
+        return history
     except Exception as e:
-        logger.warning("Social history backfill failed for %s: %s", name, e)
+        logger.warning("YouTube history load failed for %s: %s", name, e)
+        return []
+
+
+async def populate_youtube_histories(
+    trends: list[tuple[str, str]],
+    max_uncached: int = _MAX_UNCACHED_PER_REFRESH,
+) -> None:
+    """
+    Auto-populate 13-week YouTube histories during Refresh with bounded concurrency.
+    Already-cached trends cost 0 quota; uncached trends are capped at `max_uncached`
+    per refresh to protect the 10,000 units/day YouTube quota.
+    """
+    uncached_count = 0
+    to_fetch: list[tuple[str, str]] = []
+
+    for slug, name in trends:
+        if cache_get(_history_key(slug)) is not None:
+            continue
+        if is_youtube_history_cached(name):
+            to_fetch.append((slug, name))
+        elif uncached_count < max_uncached:
+            to_fetch.append((slug, name))
+            uncached_count += 1
+
+    if not to_fetch:
+        return
+
+    sem = asyncio.Semaphore(4)
+
+    async def _run(slug: str, name: str) -> None:
+        async with sem:
+            await backfill_trajectory(slug, name)
+
+    logger.info(
+        "Auto-populating YouTube 13w history for %d trends (%d uncached)",
+        len(to_fetch),
+        uncached_count,
+    )
+    await asyncio.gather(*[_run(slug, name) for slug, name in to_fetch])
 
 
 async def backfill_all(trends: list[tuple[str, str]]) -> None:
-    """Backfill social history for (slug, name) tuples sequentially."""
-    logger.info("Starting social history backfill for %d trends", len(trends))
-    for slug, name in trends:
-        await backfill_trajectory(slug, name)
-        await asyncio.sleep(2)
-    logger.info("Social history backfill complete")
+    """Compatibility helper for admin/manual full refresh."""
+    await populate_youtube_histories(trends, max_uncached=len(trends))
