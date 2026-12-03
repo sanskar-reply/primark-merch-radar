@@ -22,6 +22,15 @@ class TrajectoryPoint(BaseModel):
     score: int
 
 
+class SubRegionScore(BaseModel):
+    region: str
+    country: str
+    score: int
+    rank: int | None = None
+    percent_gain: int | None = None
+    weeks_active: int = 1
+
+
 class SocialWeekPoint(BaseModel):
     week: str  # YYYY-MM-DD (Monday)
     instagram: int = 0
@@ -57,8 +66,13 @@ class Trend(BaseModel):
     recommendation: Recommendation
     confidence: float
     cluster: str | None = None
-    trajectory: list[TrajectoryPoint]
-    social_history: list[SocialWeekPoint] = []  # raw weekly post counts per source
+    trajectory: list[TrajectoryPoint] = []
+    google_trends_history: list[TrajectoryPoint] = []  # real weekly Google Search interest (0-100, up to 52w)
+    google_trends_percent_gain: int | None = None  # real rising % gain from BigQuery Google Trends
+    google_trends_rank: int | None = None  # real rank (1-25) in BigQuery Google Trends
+    subregion_interest: list[SubRegionScore] = []  # real sub-region interest scores
+    data_completeness: str = "insufficient"  # "dual" | "google_trends" | "youtube" | "insufficient"
+    social_history: list[SocialWeekPoint] = []  # raw weekly video counts per source
     top_post: TopPost | None = None
     slope_4w: float
     slope_4w_prior: float
@@ -72,6 +86,7 @@ class Trend(BaseModel):
     regions: list[str] = []
     safety_advisory: SafetyAdvisory
     summary: str
+    why_signal: str = ""  # plain-English 1-line explanation of BUY / WATCH / REMOVE verdict
     vertical: str = "Music"  # "Music" | "Sport × Culture" | "Film & Gaming" | "Aesthetics"
     trajectory_stage: str = "Emerging"  # "Emerging" | "Accelerating" | "Peaking" | "Fading"
     evidence: list[dict] = []  # grounded source citations: [{"source", "metric", "detail"}]

@@ -1,24 +1,22 @@
+"""
+Zero-synthetic trend enricher.
+Attaches real BigQuery Google Trends 52-week history + sub-region interest + rising % gain
+and real 13-week YouTube Data API v3 history, then runs deterministic dual-signal scoring.
+"""
+
 import logging
 from datetime import datetime
 
-from src.collectors.google_trends import (
-    get_trajectory_from_snapshots,
-    record_snapshot,
-)
+from src.collectors.google_trends_provider import GoogleTrendsTermData
 from src.engine.scorer import (
-    buzz_metrics,
-    calculate_slope,
+    compute_blended_metrics,
     derive_trajectory_stage,
-    get_peak_info,
-    recommendation_from_buzz,
-    recommendation_from_momentum,
 )
-from src.engine.trajectory_backfiller import get_social_history, get_top_post
+from src.engine.trajectory_backfiller import get_social_history
 from src.models.trend import (
-    Recommendation,
     SafetyAdvisory,
     SocialWeekPoint,
-    TopPost,
+    SubRegionScore,
     TrajectoryPoint,
     Trend,
     TrendSource,
@@ -26,54 +24,29 @@ from src.models.trend import (
 
 logger = logging.getLogger(__name__)
 
-# Score weights for synthesising a current signal strength from available data
-_SOURCE_WEIGHTS = {
-    TrendSource.GOOGLE: 30,
-    TrendSource.X: 30,
-    TrendSource.YOUTUBE: 20,
-    TrendSource.TIKTOK: 20,
-    TrendSource.INSTAGRAM: 20,
-}
-
-
-def _compute_signal_score(
-    sources: list[TrendSource],
-    regions: list[str],
-    metadata: dict | None = None,
-) -> int:
-    """
-    Synthesise a 0-100 signal strength from source breadth and region coverage.
-    Used to record a weekly snapshot and bootstrap the trajectory.
-    """
-    raw = sum(_SOURCE_WEIGHTS.get(s, 10) for s in sources)
-    region_bonus = min(len(regions) * 10, 30)
-    score = min(raw + region_bonus, 100)
-    return score
-
 
 async def enrich_trend(
     name: str,
     sources: list[TrendSource],
     slug: str,
     regions: list[str] | None = None,
-    momentum_hint: str | None = None,
+    vertical: str = "Music",
+    gt_data: GoogleTrendsTermData | None = None,
 ) -> Trend | None:
     try:
-        current_score = _compute_signal_score(sources, regions or ["GB"])
-
-        # Record this week's score — builds trajectory over time
-        record_snapshot(slug, current_score)
-
-        # Retrieve accumulated history (may be 1 point on first run)
-        history = get_trajectory_from_snapshots(slug)
-
-        # Need at least 1 data point
-        if not history:
-            logger.warning("No trajectory data for %s — skipping", name)
-            return None
-
-        trajectory_scores = [p["score"] for p in history]
-        trajectory = [TrajectoryPoint(week=p["week"], score=p["score"]) for p in history]
+        gt_weekly_raw = gt_data.weekly_interest if gt_data else []
+        gt_history = [TrajectoryPoint(week=p["week"], score=int(p["score"])) for p in gt_weekly_raw]
+        subregion_interest = [
+            SubRegionScore(
+                region=sr["region"],
+                country=sr["country"],
+                score=int(sr["score"]),
+                rank=sr.get("rank"),
+                percent_gain=sr.get("percent_gain"),
+                weeks_active=int(sr.get("weeks_active", 1)),
+            )
+            for sr in (gt_data.subregion_interest if gt_data else [])
+        ]
 
         raw_social = get_social_history(slug) or []
         social_history = [
@@ -91,35 +64,23 @@ async def enrich_trend(
             for p in raw_social
         ]
 
-        metrics = buzz_metrics(raw_social)
-        has_engagement = metrics["data_weeks"] >= 2
+        rising_gain = gt_data.rising_percent_gain if gt_data else None
+        gt_rank = gt_data.latest_rank if gt_data else None
 
-        if has_engagement:
-            recommendation, confidence = recommendation_from_buzz(metrics)
-            # slope_4w expressed as % change (e.g. +45.0 = up 45%)
-            slope_4w = metrics["momentum_pct"]
-            slope_4w_prior = metrics["prior_momentum_pct"]
-            peak_value = int(metrics["peak_buzz"])
-            current_value = int(metrics["current_buzz"])
-            weeks_since_peak = metrics["weeks_since_peak"]
-        elif momentum_hint:
-            recommendation, confidence = recommendation_from_momentum(momentum_hint)
-            slope_hint = {"breaking": 40.0, "rising": 25.0, "peaked": 5.0}
-            slope_4w = slope_hint.get(momentum_hint, 0.0)
-            slope_4w_prior = 0.0
-            peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
-            current_value = trajectory_scores[-1] if trajectory_scores else 0
-        else:
-            # No engagement data and no hint — use trajectory only
-            slope_4w = calculate_slope(trajectory_scores, min(4, len(trajectory_scores)))
-            slope_4w_prior = 0.0
-            peak_value, weeks_since_peak = get_peak_info(trajectory_scores)
-            current_value = trajectory_scores[-1] if trajectory_scores else 0
-            confidence = 0.15
-            recommendation = Recommendation.WATCH
+        blended = compute_blended_metrics(
+            gt_history=gt_weekly_raw,
+            social_history=raw_social,
+            rising_percent_gain=rising_gain,
+        )
 
-        raw_top = get_top_post(slug)
-        top_post = TopPost(**raw_top) if raw_top else None
+        recommendation = blended["recommendation"]
+        confidence = blended["confidence"]
+        slope_4w = blended["momentum_pct"]
+        slope_4w_prior = blended["prior_momentum_pct"]
+        peak_value = blended["peak_value"]
+        current_value = blended["current_value"]
+        weeks_since_peak = blended["weeks_since_peak"]
+        data_completeness = blended["data_completeness"]
 
         stage = derive_trajectory_stage(
             recommendation=recommendation,
@@ -127,29 +88,88 @@ async def enrich_trend(
             weeks_since_peak=weeks_since_peak,
             current_value=current_value,
             peak_value=peak_value,
+            has_real_data=blended["has_real_data"],
         )
 
-        # Build deterministic, auditable evidence items from real ingested signals
+        # Ensure GOOGLE source badge is attached whenever real BQ/Alpha GT data matched
+        enriched_sources = list(sources)
+        if gt_data and TrendSource.GOOGLE not in enriched_sources:
+            enriched_sources.insert(0, TrendSource.GOOGLE)
+
+        # Build strictly real, auditable evidence items (zero synthetic bootstrap cards)
         evidence: list[dict] = []
         region_list = sorted(set(regions or ["GB"]))
-        evidence.append({
-            "source": "Market Coverage",
-            "metric": f"{len(region_list)} market{'s' if len(region_list) != 1 else ''} ({', '.join(region_list)})",
-            "detail": f"Detected across {len(sources)} live signal feed{'s' if len(sources) != 1 else ''}: {', '.join(s.value.replace('_', ' ').title() for s in sources)}.",
-        })
+
+        if gt_data and gt_history:
+            gt_metric_parts: list[str] = []
+            if gt_rank is not None:
+                gt_metric_parts.append(f"Rank #{gt_rank}")
+            if rising_gain is not None:
+                gt_metric_parts.append(f"+{rising_gain:,}% Rising")
+            if not gt_metric_parts:
+                gt_metric_parts.append(f"Peak {max(p.score for p in gt_history)}/100")
+
+            top_sr = ", ".join(f"{sr.region} ({sr.score})" for sr in subregion_interest[:3])
+            detail = f"{len(gt_history)}w real Google Search history in {gt_data.geo}."
+            if top_sr:
+                detail += f" Top sub-regions: {top_sr}."
+            evidence.append(
+                {
+                    "source": "Google Trends (BigQuery)",
+                    "metric": " · ".join(gt_metric_parts),
+                    "detail": detail,
+                }
+            )
+
         yt_total = sum(p.youtube for p in social_history)
         if yt_total > 0:
-            evidence.append({
-                "source": "YouTube Data API v3",
-                "metric": f"{yt_total} videos / 13w",
-                "detail": f"4-week velocity {slope_4w:+.1f}% (current buzz {current_value} vs 13w peak {peak_value}, {weeks_since_peak}w since peak).",
-            })
-        elif momentum_hint:
-            evidence.append({
-                "source": "Gemini Search Grounding",
-                "metric": f"Signal: {momentum_hint.title()}",
-                "detail": f"Real-time web & press oracle classified momentum as {momentum_hint} ({slope_4w:+.1f}% bootstrap slope).",
-            })
+            evidence.append(
+                {
+                    "source": "YouTube Data API v3",
+                    "metric": f"{yt_total} videos / 13w",
+                    "detail": (
+                        f"4-week velocity {slope_4w:+.1f}% "
+                        f"(current {current_value} vs peak {peak_value}, {weeks_since_peak}w since peak)."
+                    ),
+                }
+            )
+
+        def _source_label(s: TrendSource) -> str:
+            if s == TrendSource.X:
+                return "Press & Search"
+            return s.value.replace("_", " ").title()
+
+        evidence.append(
+            {
+                "source": "Market Coverage",
+                "metric": f"{len(region_list)} market{'s' if len(region_list) != 1 else ''} ({', '.join(region_list)})",
+                "detail": (
+                    f"Detected across {len(enriched_sources)} live signal feed"
+                    f"{'s' if len(enriched_sources) != 1 else ''}: "
+                    f"{', '.join(_source_label(s) for s in enriched_sources)}."
+                ),
+            }
+        )
+
+        # Plain-English 1-line explanation of the verdict (zero jargon)
+        if not blended["has_real_data"]:
+            why_signal = "Early cultural signal detected — awaiting 2+ weeks of search or video history before recommending production."
+        elif recommendation.value == "BUY":
+            if rising_gain and gt_rank:
+                why_signal = f"Ready for 2-week drop: Google Search surged +{rising_gain:,}% (Rank #{gt_rank}) with room to grow before peak."
+            elif yt_total > 0:
+                why_signal = f"Ready for 2-week drop: demand grew +{round(slope_4w)}% over the last 4 weeks ({yt_total} YouTube videos tracked) with headroom before peak."
+            else:
+                why_signal = f"Ready for 2-week drop: search momentum accelerated +{round(slope_4w)}% over the last 4 weeks."
+        elif recommendation.value == "REMOVE":
+            why_signal = f"Past peak ({weeks_since_peak}w ago) and cooling ({round(slope_4w)}% over 4 weeks) — do not commit new stock."
+        else:
+            if rising_gain:
+                why_signal = f"Monitoring closely: +{rising_gain:,}% Google Search spike detected, currently at local peak — watch for sustained follow-through."
+            elif yt_total > 0:
+                why_signal = f"Monitoring closely: steady interest ({yt_total} YouTube videos in 13w, {round(slope_4w):+}% 4w change) — hold before committing bulk stock."
+            else:
+                why_signal = "Monitoring closely: search interest is steady — add to Shortlist if aligned with upcoming seasonal drops."
 
         now = datetime.utcnow().isoformat()
         return Trend(
@@ -158,22 +178,28 @@ async def enrich_trend(
             recommendation=recommendation,
             confidence=confidence,
             cluster=None,
-            trajectory=trajectory,
+            trajectory=gt_history,  # real Google Trends history (empty when unmatched — zero synthetic points)
+            google_trends_history=gt_history,
+            google_trends_percent_gain=rising_gain,
+            google_trends_rank=gt_rank,
+            subregion_interest=subregion_interest,
+            data_completeness=data_completeness,
             social_history=social_history,
-            top_post=top_post,
+            top_post=None,
             slope_4w=slope_4w,
             slope_4w_prior=slope_4w_prior,
             peak_value=peak_value,
             weeks_since_peak=weeks_since_peak,
             current_value=current_value,
-            related_queries_rising=[],
-            related_queries_top=[],
-            sources=sources,
-            source_count=len(sources),
+            related_queries_rising=gt_data.related_rising if gt_data else [],
+            related_queries_top=gt_data.related_top if gt_data else [],
+            sources=enriched_sources,
+            source_count=len(enriched_sources),
             regions=region_list,
             safety_advisory=SafetyAdvisory(flagged=False),
             summary="",
-            vertical="Music",
+            why_signal=why_signal,
+            vertical=vertical,
             trajectory_stage=stage,
             evidence=evidence,
             refreshed_at=now,
@@ -187,14 +213,20 @@ async def enrich_trend(
 
 
 async def enrich_all(
-    artists: list[tuple[str, str, list[TrendSource], list[str]]],  # (name, slug, sources, regions)
-    momentum_hints: dict[str, str] | None = None,  # name_lower -> "breaking"|"rising"|"peaked"
+    artists: list[tuple[str, str, list[TrendSource], list[str], str]],
+    gt_matches: dict[str, GoogleTrendsTermData | None] | None = None,
 ) -> list[Trend]:
-    hints = momentum_hints or {}
+    matches = gt_matches or {}
     enriched: list[Trend] = []
-    for name, slug, sources, regions in artists:
-        hint = hints.get(name.lower())
-        trend = await enrich_trend(name, sources, slug, regions, momentum_hint=hint)
+    for name, slug, sources, regions, vertical in artists:
+        trend = await enrich_trend(
+            name=name,
+            sources=sources,
+            slug=slug,
+            regions=regions,
+            vertical=vertical,
+            gt_data=matches.get(slug),
+        )
         if trend is not None:
             enriched.append(trend)
     return enriched
