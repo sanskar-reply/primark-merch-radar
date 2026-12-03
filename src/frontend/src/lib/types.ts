@@ -11,6 +11,15 @@ export interface TrajectoryPoint {
   score: number;
 }
 
+export interface SubRegionScore {
+  region: string;
+  country: string;
+  score: number;
+  rank?: number | null;
+  percent_gain?: number | null;
+  weeks_active?: number;
+}
+
 export interface SocialWeekPoint {
   week: string;
   instagram: number;
@@ -49,6 +58,11 @@ export interface Trend {
   confidence: number;
   cluster: string | null;
   trajectory: TrajectoryPoint[];
+  google_trends_history?: TrajectoryPoint[];
+  google_trends_percent_gain?: number | null;
+  google_trends_rank?: number | null;
+  subregion_interest?: SubRegionScore[];
+  data_completeness?: "dual" | "google_trends" | "youtube" | "insufficient" | string;
   social_history: SocialWeekPoint[];
   top_post: TopPost | null;
   slope_4w: number;
@@ -63,6 +77,7 @@ export interface Trend {
   regions: string[];
   safety_advisory: SafetyAdvisory;
   summary: string;
+  why_signal?: string;
   vertical?: string;
   trajectory_stage?: string;
   evidence?: EvidenceItem[];
@@ -132,8 +147,9 @@ export interface SystemStatus {
   ai_configured: boolean;
   connectors: {
     gemini_ai: boolean;
+    bigquery_google_trends?: boolean;
+    google_trends_alpha?: boolean;
     youtube_api: boolean;
-    apify_social: boolean;
     google_trends_rss: boolean;
     apple_music_rss: boolean;
     music_press_rss: boolean;
@@ -174,4 +190,99 @@ export interface OraclePreviewResponse {
   regions: string[];
   candidates: OracleCandidate[];
   total_candidates: number;
+}
+
+export interface HistoryLogItem {
+  logged_date: string;
+  trend_id: string;
+  name: string;
+  vertical: string;
+  regions: string[];
+  recommendation: Recommendation;
+  confidence: number;
+  slope_4w: number;
+  gt_rank: number | null;
+  gt_percent_gain: number | null;
+  yt_videos_13w: number;
+  data_completeness: string;
+  summary: string;
+}
+
+export interface TrendHistoryResponse {
+  days: number;
+  region: string;
+  dates_logged: number;
+  total_entries: number;
+  snapshots_by_date: { date: string; count: number; trends: HistoryLogItem[] }[];
+  movers: {
+    new_entrants: HistoryLogItem[];
+    upgraded_to_buy: HistoryLogItem[];
+    fading_or_dropped: HistoryLogItem[];
+  };
+}
+
+export interface MarketProfile {
+  code: string;
+  name: string;
+  stores: number;
+  population_m: number;
+  gdp_per_capita_usd: number;
+  flagships: string[];
+}
+
+export interface MarketOpportunity {
+  term: string;
+  source_geo: string;
+  target_geo: string;
+  source_score: number;
+  source_rank: number | null;
+  source_percent_gain: number | null;
+  source_subregions: SubRegionScore[];
+  target_score: number;
+  target_rank: number | null;
+  target_subregions: SubRegionScore[];
+  opportunity_score: number;
+  commercial_multiplier: number;
+  dual_series: { week: string; source_score: number; target_score: number }[];
+  spillover_verdict: "HIGH_OPPORTUNITY" | "MONITOR" | "LOCAL_ONLY" | string;
+  commercial_brief: string;
+  flagship_rollout: string;
+}
+
+export interface MarketCompareResponse {
+  source_geo: string;
+  target_geo: string;
+  market_profile: {
+    source: MarketProfile;
+    target: MarketProfile;
+    store_ratio: number;
+    gdp_ratio: number;
+    population_ratio: number;
+    composite_multiplier: number;
+    formula: string;
+  };
+  opportunities: MarketOpportunity[];
+  total_source_terms: number;
+  total_target_terms: number;
+}
+
+export type WatchlistStatus = "watching" | "shortlisted" | "approved" | "none";
+
+export interface WatchlistResponse {
+  user: string;
+  items: Record<string, { status: Exclude<WatchlistStatus, "none">; updated_at: string }>;
+  count: number;
+}
+
+export interface ProactivePlay extends MarketOpportunity {
+  where_breaking: string;
+  where_to_stock_first: string;
+  why_it_matters_here: string;
+  market_profile?: MarketCompareResponse["market_profile"];
+}
+
+export interface ProactivePlaysResponse {
+  plays: ProactivePlay[];
+  markets_scanned: number;
+  commercial_signals_evaluated: number;
 }

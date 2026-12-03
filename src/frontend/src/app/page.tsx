@@ -4,22 +4,28 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import {
-  fetchBackfillStatus,
   fetchCurrentUser,
   fetchDashboard,
   fetchRefreshStatus,
-  triggerBackfill,
+  fetchWatchlist,
+  setAuthTokenProvider,
   triggerRefresh,
+  updateWatchlist,
 } from "@/lib/api";
+import { isFirebaseConfigured, signOutFirebase, subscribeFirebaseAuth } from "@/lib/firebase";
 import type {
   DashboardResponse,
   Recommendation,
   RefreshJob,
   UserProfile,
+  WatchlistResponse,
+  WatchlistStatus,
 } from "@/lib/types";
 import AuthScreen from "@/components/AuthScreen";
 import TrendCard from "@/components/TrendCard";
 import HeroCard from "@/components/HeroCard";
+import HistoryLogModal from "@/components/HistoryLogModal";
+import MarketCompareModal from "@/components/MarketCompareModal";
 import PreviewModal from "@/components/PreviewModal";
 import ProfileMenu from "@/components/ProfileMenu";
 import SubmitTrendModal from "@/components/SubmitTrendModal";
@@ -29,16 +35,24 @@ import styles from "./page.module.scss";
 
 type RecFilter = Recommendation | "ALL";
 
+const CORE_REGIONS = [
+  { code: "GB", label: "🇬🇧 United Kingdom" },
+  { code: "ES", label: "🇪🇸 Spain" },
+  { code: "IE", label: "🇮🇪 Ireland" },
+  { code: "FR", label: "🇫🇷 France" },
+  { code: "DE", label: "🇩🇪 Germany" },
+  { code: "US", label: "🇺🇸 United States" },
+];
+
+const EU_GROWTH_REGIONS = [
+  { code: "IT", label: "🇮🇹 Italy" },
+  { code: "PL", label: "🇵🇱 Poland" },
+];
+
 const REGIONS = [
   { code: "ALL", label: "All Markets" },
-  { code: "GB", label: "🇬🇧 UK" },
-  { code: "IE", label: "🇮🇪 Ireland" },
-  { code: "ES", label: "🇪🇸 Spain" },
-  { code: "FR", label: "🇫🇷 France" },
-  { code: "PL", label: "🇵🇱 Poland" },
-  { code: "DE", label: "🇩🇪 Germany" },
-  { code: "IT", label: "🇮🇹 Italy" },
-  { code: "US", label: "🇺🇸 US" },
+  ...CORE_REGIONS,
+  ...EU_GROWTH_REGIONS,
 ];
 
 const DEMOGRAPHICS = [
@@ -81,8 +95,37 @@ export default function DashboardPage() {
     { refreshInterval: 0, revalidateOnFocus: false }
   );
 
+  const { data: watchlistData, mutate: mutateWatchlist } = useSWR<WatchlistResponse>(
+    "buyer-watchlist",
+    fetchWatchlist,
+    { refreshInterval: 0, revalidateOnFocus: false }
+  );
+
+  const watchlistMap = watchlistData?.items ?? {};
+
+  const handleToggleWatch = async (trendId: string, nextStatus: WatchlistStatus) => {
+    try {
+      const updated = await updateWatchlist(trendId, nextStatus);
+      mutateWatchlist(updated, { revalidate: false });
+    } catch {
+      // ignore transient errors
+    }
+  };
+
   const [authed, setAuthed] = useState<boolean>(true);
   useEffect(() => {
+    if (isFirebaseConfigured()) {
+      const unsub = subscribeFirebaseAuth((fbUser) => {
+        if (fbUser) {
+          setAuthTokenProvider(() => fbUser.getIdToken());
+          setAuthed(true);
+        } else {
+          setAuthTokenProvider(null);
+          setAuthed(false);
+        }
+      });
+      return () => unsub();
+    }
     try {
       const seen = sessionStorage.getItem("watchit-sso-unlocked");
       if (!seen) setAuthed(false);
@@ -100,7 +143,9 @@ export default function DashboardPage() {
     setAuthed(true);
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    await signOutFirebase();
+    setAuthTokenProvider(null);
     try {
       sessionStorage.removeItem("watchit-sso-unlocked");
     } catch {
@@ -110,19 +155,22 @@ export default function DashboardPage() {
   };
 
   const [recFilter, setRecFilter] = useState<RecFilter>("ALL");
+  const [bqOnly, setBqOnly] = useState(false);
+  const [shortlistOnly, setShortlistOnly] = useState(false);
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [clusterFilter, setClusterFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [showSubmit, setShowSubmit] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [backfilling, setBackfilling] = useState(false);
-  const [backfillMsg, setBackfillMsg] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const backfillPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const previewRegions =
-    regionTab === "ALL" ? ["GB", "ES", "FR", "PL"] : [regionTab];
+    regionTab === "ALL" ? ["GB", "ES", "IE", "FR", "DE", "US"] : [regionTab];
 
   const handleRefreshStarted = (job: RefreshJob) => {
     if (!job.job_id) return;
@@ -166,46 +214,6 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => () => stopPolling(), [stopPolling]);
-  useEffect(() => () => { if (backfillPollRef.current) clearInterval(backfillPollRef.current); }, []);
-
-  const handleBackfill = async () => {
-    if (backfilling) return;
-    setBackfilling(true);
-    setBackfillMsg(null);
-    try {
-      const job = await triggerBackfill();
-      if (!job.job_id) {
-        setBackfilling(false);
-        setBackfillMsg(job.message ?? "Could not start backfill");
-        return;
-      }
-      backfillPollRef.current = setInterval(async () => {
-        try {
-          const status = await fetchBackfillStatus(job.job_id!);
-          if (status.status === "done") {
-            clearInterval(backfillPollRef.current!);
-            backfillPollRef.current = null;
-            setBackfilling(false);
-            setBackfillMsg("Backfill complete");
-            mutate();
-            setTimeout(() => setBackfillMsg(null), 4000);
-          } else if (status.status === "failed") {
-            clearInterval(backfillPollRef.current!);
-            backfillPollRef.current = null;
-            setBackfilling(false);
-            setBackfillMsg(status.error ?? "Backfill failed");
-          }
-        } catch {
-          clearInterval(backfillPollRef.current!);
-          backfillPollRef.current = null;
-          setBackfilling(false);
-        }
-      }, 5000);
-    } catch {
-      setBackfilling(false);
-      setBackfillMsg("Could not start backfill");
-    }
-  };
 
   const handleRefresh = async () => {
     if (refreshing) return;
@@ -250,6 +258,9 @@ export default function DashboardPage() {
 
   const filtered = trends.filter((t) => {
     if (recFilter !== "ALL" && t.recommendation !== recFilter) return false;
+    if (bqOnly && !(t.google_trends_history && t.google_trends_history.length >= 2)) return false;
+    if (shortlistOnly && !watchlistMap[t.id]) return false;
+    if (flaggedOnly && !t.safety_advisory?.flagged) return false;
     if (clusterFilter && t.cluster !== clusterFilter) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
@@ -298,23 +309,6 @@ export default function DashboardPage() {
             Add Trend
           </button>
           <button
-            className={styles.backfillBtn}
-            onClick={handleBackfill}
-            disabled={backfilling || refreshing}
-            title="Fetch 13-week historical video/social trajectory"
-          >
-            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>history</span>
-            {backfilling ? "Backfilling…" : "Backfill"}
-          </button>
-          <button
-            className={styles.previewBtn}
-            onClick={() => setShowPreview(true)}
-            disabled={refreshing}
-          >
-            <span className="material-symbols-rounded" style={{ fontSize: 18 }}>travel_explore</span>
-            Preview
-          </button>
-          <button
             className={styles.refreshBtn}
             onClick={handleRefresh}
             disabled={refreshing}
@@ -324,11 +318,83 @@ export default function DashboardPage() {
             </span>
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
+
+          {/* Compact Hamburger Tools Menu (Cross-Market, History Log, Live Web Scan) */}
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className={styles.previewBtn}
+              onClick={() => setShowToolsMenu((o) => !o)}
+              aria-label="Tools menu"
+              title="Compare Markets, History Log & Live Web Scan"
+              style={{ padding: "0 12px" }}
+            >
+              <span className="material-symbols-rounded" style={{ fontSize: 20 }}>menu</span>
+            </button>
+            {showToolsMenu && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 8px)",
+                  right: 0,
+                  minWidth: 230,
+                  borderRadius: 16,
+                  padding: 6,
+                  background: "var(--md-sys-color-surface-container-high)",
+                  border: "1px solid var(--md-sys-color-outline-variant)",
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
+                  zIndex: 50,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 2,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => { setShowToolsMenu(false); setShowCompare(true); }}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>compare_arrows</span>
+                  Cross-Market Plays
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowToolsMenu(false); setShowHistory(true); }}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>history</span>
+                  Historical Trend Log
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowToolsMenu(false); setShowPreview(true); }}
+                  disabled={refreshing}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>travel_explore</span>
+                  Live Web Scan (Preview)
+                </button>
+              </div>
+            )}
+          </div>
+
           <ThemeToggle />
           <ProfileMenu user={currentUser ?? null} onSignOut={handleSignOut} />
         </div>
 
-        {(refreshing || backfilling) && (
+        {refreshing && (
           <div className={styles.headerProgress} role="progressbar" aria-busy="true">
             <div className={styles.headerProgressBar} />
           </div>
@@ -338,36 +404,49 @@ export default function DashboardPage() {
       {refreshError && (
         <div className={styles.errorBanner}>{refreshError}</div>
       )}
-      {backfillMsg && (
-        <div className={backfillMsg.toLowerCase().includes("fail") || backfillMsg.toLowerCase().includes("error") ? styles.errorBanner : styles.infoBanner}>
-          {backfillMsg}
-        </div>
-      )}
 
-      <nav className={styles.regionTabs} style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", overflowX: "auto" }}>
-          {REGIONS.map((r) => (
-            <button
-              key={r.code}
-              className={`${styles.regionTab} ${regionTab === r.code ? styles.activeTab : ""}`}
-              onClick={() => {
-                setRegionTab(r.code);
-                setRecFilter("ALL");
-                setClusterFilter(null);
-              }}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", flexShrink: 0 }}>
+      <nav className={styles.regionTabs} style={{ justifyContent: "space-between", alignItems: "center", padding: "8px 24px", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <select
+            aria-label="Market"
+            value={regionTab}
+            onChange={(e) => {
+              setRegionTab(e.target.value);
+              setRecFilter("ALL");
+              setClusterFilter(null);
+            }}
+            style={{
+              height: 34,
+              padding: "0 12px",
+              borderRadius: 9999,
+              border: "1px solid var(--md-sys-color-outline-variant)",
+              background: "var(--md-sys-color-surface-container)",
+              color: "var(--md-sys-color-on-surface)",
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <option value="ALL">🌍 All Markets (Core + EU Growth)</option>
+            <optgroup label="Core Primark Markets">
+              {CORE_REGIONS.map((r) => (
+                <option key={r.code} value={r.code}>{r.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="EU Growth Markets">
+              {EU_GROWTH_REGIONS.map((r) => (
+                <option key={r.code} value={r.code}>{r.label}</option>
+              ))}
+            </optgroup>
+          </select>
+
           <select
             aria-label="Target Age Group"
             value={demographic}
             onChange={(e) => setDemographic(e.target.value)}
             style={{
-              height: 32,
-              padding: "0 10px",
+              height: 34,
+              padding: "0 12px",
               borderRadius: 9999,
               border: "1px solid var(--md-sys-color-outline-variant)",
               background: "var(--md-sys-color-surface-container)",
@@ -381,6 +460,9 @@ export default function DashboardPage() {
               <option key={d.code} value={d.code}>{d.label}</option>
             ))}
           </select>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <div style={{ display: "inline-flex", borderRadius: 9999, background: "var(--md-sys-color-surface-container)", padding: 2 }}>
             {TIME_WINDOWS.map((tw) => (
               <button
@@ -406,52 +488,76 @@ export default function DashboardPage() {
       </nav>
 
       <main className={styles.main}>
-        {/* Executive KPI Strip (borderless M3 tonal pills) */}
+        {/* 4 Clickable Executive Command KPI Cards */}
         {trends.length > 0 && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 12 }}>
             <button
               type="button"
-              onClick={() => setRecFilter(recFilter === "BUY" ? "ALL" : "BUY")}
+              onClick={() => {
+                setRecFilter(recFilter === "BUY" ? "ALL" : "BUY");
+                setShortlistOnly(false);
+                setFlaggedOnly(false);
+              }}
               style={{
                 textAlign: "left",
                 padding: "14px 18px",
                 borderRadius: 20,
+                cursor: "pointer",
                 background: "var(--md-ext-buy-container)",
                 color: "var(--md-ext-on-buy-container)",
+                outline: recFilter === "BUY" ? "2px solid var(--md-ext-buy)" : "none",
                 display: "flex",
                 flexDirection: "column",
                 gap: 2,
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
-                Accelerating · BUY
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.85 }}>
+                Ready to Buy · 2w Drop
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
                 {trends.filter((t) => t.recommendation === "BUY").length}
               </span>
             </button>
-            <div
+
+            <button
+              type="button"
+              onClick={() => {
+                setShortlistOnly(!shortlistOnly);
+                setRecFilter("ALL");
+                setFlaggedOnly(false);
+              }}
               style={{
+                textAlign: "left",
                 padding: "14px 18px",
                 borderRadius: 20,
+                cursor: "pointer",
                 background: "var(--md-sys-color-primary-container)",
                 color: "var(--md-sys-color-on-primary-container)",
+                outline: shortlistOnly ? "2px solid var(--md-sys-color-primary)" : "none",
                 display: "flex",
                 flexDirection: "column",
                 gap: 2,
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
-                Signals Tracked
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.85 }}>
+                ★ My Buying Pipeline
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
-                {trends.length}
+                {Object.keys(watchlistMap).length}
+                <span style={{ fontSize: 12, fontWeight: 600, marginLeft: 8, opacity: 0.8 }}>
+                  ({Object.values(watchlistMap).filter((w) => w.status === "approved").length} approved)
+                </span>
               </span>
-            </div>
-            <div
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCompare(true)}
               style={{
+                textAlign: "left",
                 padding: "14px 18px",
                 borderRadius: 20,
+                cursor: "pointer",
                 background: "var(--md-sys-color-surface-container)",
                 color: "var(--md-sys-color-on-surface)",
                 display: "flex",
@@ -459,31 +565,41 @@ export default function DashboardPage() {
                 gap: 2,
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--md-sys-color-on-surface-variant)" }}>
-                Cultural Waves
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--md-sys-color-primary)" }}>
+                Cross-Market Plays ↗
               </span>
-              <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
-                {clusters.length}
+              <span style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+                Where to stock first
               </span>
-            </div>
-            <div
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFlaggedOnly(!flaggedOnly);
+                setRecFilter("ALL");
+                setShortlistOnly(false);
+              }}
               style={{
+                textAlign: "left",
                 padding: "14px 18px",
                 borderRadius: 20,
+                cursor: "pointer",
                 background: "var(--md-ext-watch-container)",
                 color: "var(--md-ext-on-watch-container)",
+                outline: flaggedOnly ? "2px solid var(--md-ext-watch)" : "none",
                 display: "flex",
                 flexDirection: "column",
                 gap: 2,
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.8 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.85 }}>
                 Safety Advisories
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
                 {trends.filter((t) => t.safety_advisory?.flagged).length}
               </span>
-            </div>
+            </button>
           </div>
         )}
 
@@ -503,6 +619,16 @@ export default function DashboardPage() {
                 {r === "ALL" ? "All signals" : r}
               </button>
             ))}
+            <button
+              className={`${styles.filterPill} ${bqOnly ? styles.activeClusterPill : ""}`}
+              onClick={() => setBqOnly(!bqOnly)}
+              title="Filter to trends with real BigQuery Google Trends 52-week curves"
+            >
+              Google Trends (BQ)
+              <span className={styles.pillCount}>
+                {trends.filter((t) => t.google_trends_history && t.google_trends_history.length >= 2).length}
+              </span>
+            </button>
             {clusters.length > 0 && (
               <>
                 <span className={styles.pillDivider} />
@@ -575,40 +701,102 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Hero card — top BUY trend */}
-        {heroTrend && recFilter === "ALL" && !clusterFilter && !searchQuery && (
-          <HeroCard trend={heroTrend} />
-        )}
+        {/* Dedicated 2-Lane Pipeline View when My Buying Pipeline is selected */}
+        {shortlistOnly ? (
+          <>
+            {filtered.filter((t) => watchlistMap[t.id]?.status === "approved").length > 0 && (
+              <div className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  <span className={styles.sectionTitle}>✓ Approved for 2-Week Production Drop</span>
+                  <span className={styles.sectionCount}>
+                    {filtered.filter((t) => watchlistMap[t.id]?.status === "approved").length}
+                  </span>
+                </div>
+                <div className={styles.grid}>
+                  {filtered
+                    .filter((t) => watchlistMap[t.id]?.status === "approved")
+                    .map((trend) => (
+                      <TrendCard
+                        key={trend.id}
+                        trend={trend}
+                        watchStatus={watchlistMap[trend.id]?.status ?? null}
+                        onToggleWatch={handleToggleWatch}
+                      />
+                    ))}
+                </div>
+              </div>
+            )}
+            {filtered.filter((t) => watchlistMap[t.id]?.status !== "approved").length > 0 && (
+              <div className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  <span className={styles.sectionTitle}>★ Shortlisted &amp; Watching</span>
+                  <span className={styles.sectionCount}>
+                    {filtered.filter((t) => watchlistMap[t.id]?.status !== "approved").length}
+                  </span>
+                </div>
+                <div className={styles.grid}>
+                  {filtered
+                    .filter((t) => watchlistMap[t.id]?.status !== "approved")
+                    .map((trend) => (
+                      <TrendCard
+                        key={trend.id}
+                        trend={trend}
+                        watchStatus={watchlistMap[trend.id]?.status ?? null}
+                        onToggleWatch={handleToggleWatch}
+                      />
+                    ))}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Hero card — top BUY trend */}
+            {heroTrend && recFilter === "ALL" && !flaggedOnly && !bqOnly && !clusterFilter && !searchQuery && (
+              <HeroCard key={heroTrend.id} trend={heroTrend} />
+            )}
 
-        {/* Remaining BUY trends */}
-        {(recFilter !== "ALL" ? buyTrends : remainingBuy).length > 0 && (
-          <div className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionTitle}>Hot topics today</span>
-              <span className={styles.sectionCount}>
-                {(recFilter !== "ALL" ? buyTrends : remainingBuy).length}
-              </span>
-            </div>
-            <div className={styles.grid}>
-              {(recFilter !== "ALL" ? buyTrends : remainingBuy).map((trend) => (
-                <TrendCard key={trend.id} trend={trend} />
-              ))}
-            </div>
-          </div>
-        )}
+            {/* Remaining BUY trends */}
+            {(recFilter !== "ALL" || flaggedOnly || bqOnly ? buyTrends : remainingBuy).length > 0 && (
+              <div className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  <span className={styles.sectionTitle}>Ready for 2-week production</span>
+                  <span className={styles.sectionCount}>
+                    {(recFilter !== "ALL" || flaggedOnly || bqOnly ? buyTrends : remainingBuy).length}
+                  </span>
+                </div>
+                <div className={styles.grid}>
+                  {(recFilter !== "ALL" || flaggedOnly || bqOnly ? buyTrends : remainingBuy).map((trend) => (
+                    <TrendCard
+                      key={trend.id}
+                      trend={trend}
+                      watchStatus={watchlistMap[trend.id]?.status ?? null}
+                      onToggleWatch={handleToggleWatch}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
-        {mightBeRelevant.length > 0 && (
-          <div className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionTitle}>Might be relevant</span>
-              <span className={styles.sectionCount}>{mightBeRelevant.length}</span>
-            </div>
-            <div className={styles.grid}>
-              {mightBeRelevant.map((trend) => (
-                <TrendCard key={trend.id} trend={trend} />
-              ))}
-            </div>
-          </div>
+            {mightBeRelevant.length > 0 && (
+              <div className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  <span className={styles.sectionTitle}>Monitoring</span>
+                  <span className={styles.sectionCount}>{mightBeRelevant.length}</span>
+                </div>
+                <div className={styles.grid}>
+                  {mightBeRelevant.map((trend) => (
+                    <TrendCard
+                      key={trend.id}
+                      trend={trend}
+                      watchStatus={watchlistMap[trend.id]?.status ?? null}
+                      onToggleWatch={handleToggleWatch}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {!isLoading && !error && trends.length > 0 && filtered.length === 0 && (
@@ -621,13 +809,11 @@ export default function DashboardPage() {
         )}
       </main>
 
-      {(refreshing || backfilling) && (
+      {refreshing && (
         <div className={styles.floatingToast} role="status">
           <span className={styles.pulseDot} />
           <span>
-            {refreshing
-              ? `Updating ${REGIONS.find((r) => r.code === regionTab)?.label ?? regionTab} · ${DEMOGRAPHICS.find((d) => d.code === demographic)?.label ?? "All Ages"} · ${timeWindow}d`
-              : "Backfilling 13-week YouTube trajectories…"}
+            Updating {REGIONS.find((r) => r.code === regionTab)?.label ?? regionTab} · {DEMOGRAPHICS.find((d) => d.code === demographic)?.label ?? "All Ages"} · {timeWindow}d
           </span>
         </div>
       )}
@@ -645,6 +831,28 @@ export default function DashboardPage() {
           regions={previewRegions}
           onClose={() => setShowPreview(false)}
           onRefreshStarted={handleRefreshStarted}
+          onTrendAdded={(created) => {
+            mutate(
+              (current) =>
+                current
+                  ? { ...current, trends: [created, ...current.trends.filter((t) => t.id !== created.id)] }
+                  : current,
+              { revalidate: false }
+            );
+          }}
+        />
+      )}
+
+      {showHistory && (
+        <HistoryLogModal
+          activeRegion={regionTab}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
+
+      {showCompare && (
+        <MarketCompareModal
+          onClose={() => setShowCompare(false)}
         />
       )}
     </div>

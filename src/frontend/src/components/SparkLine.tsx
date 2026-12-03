@@ -5,6 +5,7 @@ import type { Recommendation, SocialWeekPoint, TrajectoryPoint } from "@/lib/typ
 
 interface Props {
   trajectory: TrajectoryPoint[];
+  googleTrendsHistory?: TrajectoryPoint[];
   socialHistory: SocialWeekPoint[];
   recommendation: Recommendation;
 }
@@ -15,55 +16,33 @@ const COLORS: Record<Recommendation, string> = {
   REMOVE: "var(--color-remove)",
 };
 
-function totalEngagement(p: SocialWeekPoint): number {
-  return (
-    p.instagram_likes * 2 +
-    p.instagram_comments * 5 +
-    p.tiktok_views * 0.01 +
-    p.tiktok_likes +
-    p.tiktok_comments * 3 +
-    p.youtube * 10
-  );
-}
-
-export default function SparkLine({ trajectory, socialHistory, recommendation }: Props) {
+export default function SparkLine({
+  googleTrendsHistory = [],
+  socialHistory,
+  recommendation,
+}: Props) {
   const color = COLORS[recommendation];
 
-  const hasSocial = socialHistory.some((p) => totalEngagement(p) > 0);
-  const chartData = hasSocial
-    ? socialHistory.slice(-12).map((p) => ({ week: p.week, score: totalEngagement(p) }))
-    : trajectory.slice(-12);
+  const hasGt = googleTrendsHistory.length >= 2 && googleTrendsHistory.some((p) => p.score > 0);
+  const hasYt = socialHistory.length >= 2 && socialHistory.some((p) => p.youtube > 0);
 
-  // Avoid rendering a broken 1-point Recharts half-dot when only a single snapshot exists
+  const chartData = hasGt
+    ? googleTrendsHistory.slice(-13)
+    : hasYt
+      ? socialHistory.slice(-13).map((p) => ({ week: p.week, score: p.youtube }))
+      : [];
+
   if (chartData.length < 2) {
-    const score = Math.max(0, Math.min(100, chartData[0]?.score ?? 0));
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 4px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: "var(--md-sys-color-on-surface-variant)" }}>
-          <span>Signal strength</span>
-          <span style={{ fontFamily: "JetBrains Mono, monospace", fontWeight: 600, color: "var(--md-sys-color-on-surface)" }}>
-            {score}/100
-          </span>
-        </div>
-        <div
-          style={{
-            height: 6,
-            width: "100%",
-            borderRadius: 9999,
-            background: "var(--md-sys-color-surface-container-highest)",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              height: "100%",
-              width: `${Math.max(8, score)}%`,
-              borderRadius: 9999,
-              background: color,
-              transition: "width 250ms ease",
-            }}
-          />
-        </div>
+      <div style={{
+        height: 40,
+        display: "flex",
+        alignItems: "center",
+        fontSize: 11,
+        color: "var(--md-sys-color-on-surface-variant)",
+        opacity: 0.75,
+      }}>
+        Emerging · insufficient history
       </div>
     );
   }

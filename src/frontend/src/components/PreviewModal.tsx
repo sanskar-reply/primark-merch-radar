@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { triggerPreview, triggerRefresh } from "@/lib/api";
-import type { OracleCandidate, OraclePreviewResponse, RefreshJob } from "@/lib/types";
+import { submitTrend, triggerPreview, triggerRefresh } from "@/lib/api";
+import type { OracleCandidate, OraclePreviewResponse, RefreshJob, Trend } from "@/lib/types";
 import styles from "./PreviewModal.module.scss";
 
 const MOMENTUM_LABELS: Record<string, string> = {
@@ -23,9 +23,10 @@ interface Props {
   regions: string[];
   onClose: () => void;
   onRefreshStarted: (job: RefreshJob) => void;
+  onTrendAdded?: (trend: Trend) => void;
 }
 
-export default function PreviewModal({ regions, onClose, onRefreshStarted }: Props) {
+export default function PreviewModal({ regions, onClose, onRefreshStarted, onTrendAdded }: Props) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [result, setResult] = useState<OraclePreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,16 +42,6 @@ export default function PreviewModal({ regions, onClose, onRefreshStarted }: Pro
     } catch (e) {
       setError(e instanceof Error ? e.message : "Preview failed");
       setState("error");
-    }
-  };
-
-  const handleDryRun = async () => {
-    try {
-      const job = await triggerRefresh(regions.length === 1 ? regions[0] : undefined, true);
-      onRefreshStarted(job);
-      onClose();
-    } catch {
-      // ignore — parent handles refresh errors
     }
   };
 
@@ -76,19 +67,18 @@ export default function PreviewModal({ regions, onClose, onRefreshStarted }: Pro
     <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className={styles.modal}>
         <div className={styles.header}>
-          <div className={styles.title}>Discovery Preview</div>
+          <div className={styles.title}>Live Web Scan (Preview)</div>
           <button className={styles.close} onClick={onClose}>✕</button>
         </div>
 
         {state === "idle" && (
           <div className={styles.intro}>
             <p className={styles.introText}>
-              Run the research oracle — Gemini searches the web for what Gen Z &amp; Millennials
-              are excited about right now across {regions.join(", ")}. No Apify or YouTube calls.
-              Takes ~30–60 seconds.
+              Test what&apos;s breaking right now without changing your live board — Gemini scans today&apos;s web &amp; press
+              and cross-checks official BigQuery Google Trends across {regions.join(", ")} (~20–30 seconds).
             </p>
             <button className={styles.runBtn} onClick={handleRun}>
-              Run Preview
+              Scan Breaking Signals
             </button>
           </div>
         )}
@@ -135,19 +125,16 @@ export default function PreviewModal({ regions, onClose, onRefreshStarted }: Pro
 
             <div className={styles.candidateList}>
               {displayed.map((c, i) => (
-                <CandidateRow key={i} candidate={c} />
+                <CandidateRow key={i} candidate={c} onTrendAdded={onTrendAdded} />
               ))}
             </div>
 
             <div className={styles.footer}>
               <button className={styles.rerunBtn} onClick={handleRun}>
-                Re-run Preview
-              </button>
-              <button className={styles.dryRunBtn} onClick={handleDryRun} title="Oracle + classifier only — no Apify/YouTube">
-                Dry Run ↗
+                Re-scan Web
               </button>
               <button className={styles.fullRefreshBtn} onClick={handleFullRefresh}>
-                Full Refresh ↗
+                Update Main Board ↗
               </button>
             </div>
           </>
@@ -157,7 +144,24 @@ export default function PreviewModal({ regions, onClose, onRefreshStarted }: Pro
   );
 }
 
-function CandidateRow({ candidate: c }: { candidate: OracleCandidate }) {
+function CandidateRow({ candidate: c, onTrendAdded }: { candidate: OracleCandidate; onTrendAdded?: (trend: Trend) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+
+  const handleAdd = async () => {
+    if (adding || added) return;
+    setAdding(true);
+    try {
+      const created = await submitTrend({ name: c.name, hashtags: c.hashtags, region: c.geo, force: true });
+      setAdded(true);
+      onTrendAdded?.(created);
+    } catch {
+      // ignore transient error
+    } finally {
+      setAdding(false);
+    }
+  };
+
   return (
     <div className={`${styles.candidate} ${styles[`momentum_${c.momentum}`]}`}>
       <div className={styles.candidateHeader}>
@@ -173,6 +177,23 @@ function CandidateRow({ candidate: c }: { candidate: OracleCandidate }) {
               GT {c.google_trends_score}
             </span>
           )}
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={adding || added}
+            style={{
+              height: 24,
+              padding: "0 10px",
+              borderRadius: 9999,
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: adding || added ? "default" : "pointer",
+              background: added ? "var(--md-ext-buy-container)" : "var(--md-sys-color-primary-container)",
+              color: added ? "var(--md-ext-on-buy-container)" : "var(--md-sys-color-on-primary-container)",
+            }}
+          >
+            {added ? "✓ Added" : adding ? "Adding…" : "+ Add to Board"}
+          </button>
         </div>
       </div>
       {c.why && <div className={styles.candidateWhy}>{c.why}</div>}

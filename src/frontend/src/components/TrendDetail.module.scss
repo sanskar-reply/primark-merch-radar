@@ -33,7 +33,7 @@
   border-radius: $radius-badge;
   padding: $space-3 $space-4;
   font-size: 13px;
-  color: $color-advisory;
+  line-height: 1.45;
 }
 
 .summary {
@@ -74,8 +74,6 @@
 .hasTooltip {
   position: relative;
   cursor: help;
-  text-decoration: underline dotted var(--md-sys-color-outline);
-  text-underline-offset: 2px;
 
   &::after {
     content: attr(data-tooltip);

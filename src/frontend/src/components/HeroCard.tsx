@@ -84,18 +84,18 @@ export default function HeroCard({ trend }: Props) {
   );
 
   useEffect(() => {
+    setImgSrc(trend.top_post?.image_url ?? null);
     if (trend.top_post?.image_url) {
-      setImgSrc(trend.top_post.image_url);
       return;
     }
     let cancelled = false;
     fetchArtistImage(trend.name, trend.vertical).then((url) => {
-      if (!cancelled && url) setImgSrc(url);
+      if (!cancelled) setImgSrc(url ?? null);
     });
     return () => {
       cancelled = true;
     };
-  }, [trend.name, trend.vertical, trend.top_post?.image_url]);
+  }, [trend.id, trend.name, trend.vertical, trend.top_post?.image_url]);
 
   const regionLabels: Record<string, string> = {
     GB: "🇬🇧 UK",

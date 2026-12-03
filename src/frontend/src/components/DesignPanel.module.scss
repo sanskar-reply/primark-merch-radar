@@ -33,17 +33,17 @@
 
 .generateBtn {
   padding: $space-3 $space-6;
-  background: $color-accent;
+  background: var(--md-sys-color-primary);
   border: none;
   border-radius: $radius-badge;
-  color: #fff;
+  color: var(--md-sys-color-on-primary);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: opacity $transition-fast;
 
   &:hover {
-    opacity: 0.88;
+    opacity: 0.9;
   }
 }
 
