@@ -5,20 +5,28 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from pydantic import BaseModel
 
-from src.cache import cache_get, cache_set
+from src.auth import get_verified_user
+from src.cache import (
+    cache_get,
+    cache_set,
+    get_buyer_watchlist,
+    query_trend_history,
+    set_buyer_watchlist_status,
+)
+from src.collectors.google_trends import get_google_trends_status
 from src.engine import llm
 from src.engine.design_translator import translate_both_demographics
-from src.engine.discovery import _cache_key, run_discovery
-from src.engine.scorer import buzz_metrics, derive_trajectory_stage, recommendation_from_buzz
+from src.engine.discovery import ALL_SUPPORTED_REGIONS, _cache_key, run_discovery
+from src.engine.scorer import compute_blended_metrics, derive_trajectory_stage
 from src.engine.tech_pack_generator import generate_tech_pack_ai
-from src.engine.trajectory_backfiller import backfill_all, backfill_trajectory, get_social_history, get_top_post
+from src.engine.trajectory_backfiller import backfill_all, backfill_trajectory, get_social_history
 from src.models.trend import (
     DashboardResponse,
     DesignConcept,
     SocialWeekPoint,
     TechPack,
-    TopPost,
     Trend,
     TrendDesignResponse,
 )
@@ -26,18 +34,35 @@ from src.models.trend import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
-_ALL_REGIONS = ["GB", "ES", "FR", "PL"]
-_LOOKUP_REGIONS = ["GB", "IE", "ES", "FR", "PL", "DE", "IT", "NL", "US"]
+_ALL_REGIONS = ALL_SUPPORTED_REGIONS
+_LOOKUP_REGIONS = ALL_SUPPORTED_REGIONS
 
 
 def _hydrate_trend(trend: Trend) -> Trend:
     """
-    Patch the latest social history and top post from cache onto a trend.
-    The dashboard snapshot is written before backfill completes, so these
-    fields are always empty in the snapshot. Reading them live here means
-    the frontend gets populated data as soon as backfill finishes.
+    Patch cached 13-week YouTube history onto a trend if fresher than the snapshot,
+    and normalize any legacy 'X' feed label in cached evidence text.
     """
     updates: dict = {}
+
+    if trend.evidence:
+        cleaned_ev = []
+        changed = False
+        for ev in trend.evidence:
+            detail = str(ev.get("detail") or "")
+            if " X," in detail or " X." in detail or ": X," in detail or ": X." in detail:
+                detail = (
+                    detail.replace(": X,", ": Press & Search,")
+                    .replace(": X.", ": Press & Search.")
+                    .replace(", X,", ", Press & Search,")
+                    .replace(", X.", ", Press & Search.")
+                )
+                changed = True
+                cleaned_ev.append({**ev, "detail": detail})
+            else:
+                cleaned_ev.append(ev)
+        if changed:
+            updates["evidence"] = cleaned_ev
 
     raw_social = get_social_history(trend.id)
     if raw_social:
@@ -55,11 +80,6 @@ def _hydrate_trend(trend: Trend) -> Trend:
             )
             for p in raw_social
         ]
-
-    raw_top = get_top_post(trend.id)
-    if raw_top and trend.top_post is None:
-        updates["top_post"] = TopPost(**raw_top)
-
     return trend.model_copy(update=updates) if updates else trend
 
 
@@ -107,38 +127,22 @@ async def health() -> dict:
 
 @router.get("/me")
 async def get_current_user(request: Request) -> dict:
-    """Read real signed-in identity from Cloud Run IAP header (with clean local fallback)."""
-    raw_email = request.headers.get("X-Goog-Authenticated-User-Email", "")
-    email = raw_email.split(":", 1)[-1].strip() if ":" in raw_email else raw_email.strip()
-    is_iap = bool(email)
-    if not email:
-        email = "buyer@primark.com"
-        name = "Primark Buyer"
-        initials = "PB"
-    else:
-        local_part = email.split("@", 1)[0]
-        parts = [p for p in local_part.replace(".", " ").replace("_", " ").replace("-", " ").split() if p]
-        name = " ".join(p.capitalize() for p in parts) if parts else local_part
-        initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else local_part[:2].upper()
-    return {
-        "email": email,
-        "name": name,
-        "initials": initials,
-        "role": "Buying & Licensing",
-        "authenticated_via": "Google Cloud IAP" if is_iap else "Local Preview",
-    }
+    """Resolve authenticated user from Firebase ID Token (preferred), Cloud Run IAP, or local preview."""
+    return get_verified_user(request)
 
 
 @router.get("/status")
 async def system_status() -> dict:
     """Report which live data collectors & AI providers are configured (no secrets)."""
+    gt_status = get_google_trends_status()
     return {
         "ai_provider": llm.provider_name(),
         "ai_configured": bool(os.getenv("GEMINI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")),
         "connectors": {
             "gemini_ai": bool(os.getenv("GEMINI_API_KEY")),
+            "bigquery_google_trends": gt_status["bigquery_google_trends"],
+            "google_trends_alpha": gt_status["google_trends_alpha"],
             "youtube_api": bool(os.getenv("YOUTUBE_API_KEY")),
-            "apify_social": bool(os.getenv("APIFY_API_TOKEN")),
             "google_trends_rss": True,
             "apple_music_rss": True,
             "music_press_rss": True,
@@ -250,9 +254,83 @@ async def get_trends(region: str | None = Query(default=None)) -> DashboardRespo
     return dashboard.model_copy(update={"trends": all_hydrated})
 
 
+def _recompute_with_social(hydrated: Trend, raw_social: list[dict]) -> Trend:
+    gt_raw = [{"week": p.week, "score": p.score} for p in hydrated.google_trends_history]
+    blended = compute_blended_metrics(
+        gt_history=gt_raw,
+        social_history=raw_social,
+        rising_percent_gain=hydrated.google_trends_percent_gain,
+    )
+    stage = derive_trajectory_stage(
+        recommendation=blended["recommendation"],
+        slope_4w=blended["momentum_pct"],
+        weeks_since_peak=blended["weeks_since_peak"],
+        current_value=blended["current_value"],
+        peak_value=blended["peak_value"],
+        has_real_data=blended["has_real_data"],
+    )
+    yt_total = sum(p.get("youtube", 0) for p in raw_social)
+    ev = [e for e in (hydrated.evidence or []) if e.get("source") != "YouTube Data API v3"]
+    if yt_total > 0:
+        ev.append(
+            {
+                "source": "YouTube Data API v3",
+                "metric": f"{yt_total} videos / 13w",
+                "detail": (
+                    f"4-week velocity {blended['momentum_pct']:+.1f}% "
+                    f"(current {blended['current_value']} vs peak {blended['peak_value']}, "
+                    f"{blended['weeks_since_peak']}w since peak)."
+                ),
+            }
+        )
+    return hydrated.model_copy(
+        update={
+            "recommendation": blended["recommendation"],
+            "confidence": blended["confidence"],
+            "slope_4w": blended["momentum_pct"],
+            "slope_4w_prior": blended["prior_momentum_pct"],
+            "peak_value": blended["peak_value"],
+            "current_value": blended["current_value"],
+            "weeks_since_peak": blended["weeks_since_peak"],
+            "data_completeness": blended["data_completeness"],
+            "trajectory_stage": stage,
+            "evidence": ev,
+        }
+    )
+
+
+class WatchlistUpdate(BaseModel):
+    status: str | None = "shortlisted"  # "watching" | "shortlisted" | "approved" | "none"
+
+
+@router.get("/watchlist")
+async def list_watchlist(request: Request) -> dict:
+    """Return the signed-in buyer's persistent Watchlist / Shortlist pipeline."""
+    user = get_verified_user(request)
+    items = get_buyer_watchlist(user["email"])
+    return {"user": user["email"], "items": items, "count": len(items)}
+
+
+@router.put("/watchlist/{trend_id}")
+async def update_watchlist(trend_id: str, body: WatchlistUpdate, request: Request) -> dict:
+    """Add, move, or remove a trend in the buyer's personal Shortlist / 2-Week Drop pipeline."""
+    user = get_verified_user(request)
+    status = body.status if body.status in ("watching", "shortlisted", "approved", "none", None) else "shortlisted"
+    items = set_buyer_watchlist_status(user["email"], trend_id, status)
+    return {"user": user["email"], "trend_id": trend_id, "status": status, "items": items, "count": len(items)}
+
+
+@router.get("/trends/history")
+async def get_trends_history(
+    days: int = Query(default=7, ge=1, le=365),
+    region: str | None = Query(default=None),
+) -> dict:
+    """Return tunable historical trend log (7d | 14d | 30d | 90d) + movers diff."""
+    return query_trend_history(days=days, region=region)
+
+
 @router.get("/trends/{trend_id}", response_model=Trend)
 async def get_trend_detail(trend_id: str) -> Trend:
-    # Search global snapshot first, then every supported market snapshot
     sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _LOOKUP_REGIONS]
     for cached in sources:
         if not cached:
@@ -260,49 +338,25 @@ async def get_trend_detail(trend_id: str) -> Trend:
         dashboard = DashboardResponse(**cached)
         trend = next((t for t in dashboard.trends if t.id == trend_id), None)
         if trend is not None:
-            return _hydrate_trend(trend)
+            hydrated = _hydrate_trend(trend)
+            # Auto-populate YouTube 13w seamlessly on first open if not yet cached
+            if not hydrated.social_history and os.getenv("YOUTUBE_API_KEY"):
+                raw_social = await backfill_trajectory(hydrated.id, hydrated.name)
+                if raw_social:
+                    hydrated = _hydrate_trend(hydrated)
+                    hydrated = _recompute_with_social(hydrated, raw_social)
+            return hydrated
     raise HTTPException(status_code=404, detail=f"Trend '{trend_id}' not found.")
 
 
 @router.post("/trends/{trend_id}/backfill", response_model=Trend)
 async def backfill_single_trend(trend_id: str) -> Trend:
-    """On-demand 13-week YouTube/social backfill for a single trend (~1-2s)."""
+    """Admin/force-refresh 13-week YouTube history for a single trend."""
     trend = await get_trend_detail(trend_id)
-    await backfill_trajectory(trend.id, trend.name)
+    raw_social = await backfill_trajectory(trend.id, trend.name, force=True)
     hydrated = _hydrate_trend(trend)
-
-    raw_social = get_social_history(trend.id) or []
-    metrics = buzz_metrics(raw_social)
-    if metrics["data_weeks"] >= 2:
-        rec, conf = recommendation_from_buzz(metrics)
-        stage = derive_trajectory_stage(
-            rec,
-            metrics["momentum_pct"],
-            metrics["weeks_since_peak"],
-            int(metrics["current_buzz"]),
-            int(metrics["peak_buzz"]),
-        )
-        yt_total = sum(p.get("youtube", 0) for p in raw_social)
-        ev = [e for e in (hydrated.evidence or []) if e.get("source") != "YouTube Data API v3"]
-        if yt_total > 0:
-            ev.append({
-                "source": "YouTube Data API v3",
-                "metric": f"{yt_total} videos / 13w",
-                "detail": f"4-week velocity {metrics['momentum_pct']:+.1f}% (current buzz {int(metrics['current_buzz'])} vs 13w peak {int(metrics['peak_buzz'])}, {metrics['weeks_since_peak']}w since peak).",
-            })
-        hydrated = hydrated.model_copy(
-            update={
-                "recommendation": rec,
-                "confidence": conf,
-                "slope_4w": metrics["momentum_pct"],
-                "slope_4w_prior": metrics["prior_momentum_pct"],
-                "peak_value": int(metrics["peak_buzz"]),
-                "current_value": int(metrics["current_buzz"]),
-                "weeks_since_peak": metrics["weeks_since_peak"],
-                "trajectory_stage": stage,
-                "evidence": ev,
-            }
-        )
+    if raw_social:
+        return _recompute_with_social(hydrated, raw_social)
     return hydrated
 
 
