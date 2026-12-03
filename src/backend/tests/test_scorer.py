@@ -74,3 +74,40 @@ def test_buzz_metrics_empty():
     m = buzz_metrics([])
     assert m["data_weeks"] == 0
     assert m["momentum_pct"] == 0.0
+
+
+def test_youtube_week_label_aligns_to_sunday() -> None:
+    from datetime import datetime, timezone
+
+    from src.collectors.social_history import _week_label
+
+    # Thursday 3 Dec 2026 should align to Sunday 29 Nov 2026 (matching BigQuery)
+    assert _week_label(datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)) == "2026-11-29"
+    # Sunday itself stays on the same date
+    assert _week_label(datetime(2026, 11, 29, 0, 0, tzinfo=timezone.utc)) == "2026-11-29"
+
+
+def test_youtube_quota_failure_is_not_negative_cached(monkeypatch) -> None:
+    from src.collectors import social_history as sh
+
+    written: list[tuple[str, object]] = []
+    monkeypatch.setenv("YOUTUBE_API_KEY", "fake-key")
+    monkeypatch.setattr(sh, "cache_get", lambda key: None)
+    monkeypatch.setattr(sh, "cache_set", lambda key, val, ttl_seconds=0: written.append((key, val)))
+
+    class _FailingSearch:
+        def list(self, **kwargs):
+            return self
+
+        def execute(self):
+            raise RuntimeError("HttpError 403 quotaExceeded")
+
+    class _FakeYT:
+        def search(self):
+            return _FailingSearch()
+
+    monkeypatch.setattr(sh, "build", lambda *a, **kw: _FakeYT())
+
+    res = sh.fetch_youtube_history("Grand Theft Auto")
+    assert res == {}
+    assert written == []

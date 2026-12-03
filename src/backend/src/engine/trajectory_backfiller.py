@@ -26,18 +26,24 @@ def _history_key(slug: str) -> str:
 
 
 def get_social_history(slug: str) -> list[dict] | None:
-    return cache_get(_history_key(slug))
+    cached = cache_get(_history_key(slug))
+    if isinstance(cached, list) and any(p.get("youtube", 0) > 0 for p in cached):
+        return cached
+    return None
 
 
 async def backfill_trajectory(slug: str, name: str, force: bool = False) -> list[dict]:
-    """Fetch and cache 13-week YouTube history for a single trend."""
+    """Fetch and cache 13-week YouTube history for a single trend (never caches all-zero failures)."""
     if not force:
-        cached = cache_get(_history_key(slug))
+        cached = get_social_history(slug)
         if cached is not None:
             return cached
 
     try:
         yt_weekly = await asyncio.to_thread(fetch_youtube_history, name)
+        if not yt_weekly or sum(yt_weekly.values()) == 0:
+            logger.info("YouTube 13w history empty/unavailable for %s — not caching zeros", name)
+            return []
         history = build_social_history(yt_weekly)
         total = sum(p["youtube"] for p in history)
         cache_set(_history_key(slug), history, ttl_seconds=_TTL)
@@ -66,7 +72,7 @@ async def populate_youtube_histories(
     to_fetch: list[tuple[str, str]] = []
 
     for slug, name in trends:
-        if cache_get(_history_key(slug)) is not None:
+        if get_social_history(slug) is not None:
             continue
         if is_youtube_history_cached(name):
             to_fetch.append((slug, name))

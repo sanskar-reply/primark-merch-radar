@@ -35,9 +35,37 @@ const CANDIDATE_RANGES: { key: RangeKey; weeks: number }[] = [
 const GT_BLUE = "#4285F4";
 const YT_RED = "#EA4335";
 
+function toSundayWeek(week: string): string {
+  const parsed = new Date(`${week.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return week.slice(0, 10);
+  const day = parsed.getUTCDay(); // 0 = Sunday
+  if (day !== 0) {
+    parsed.setUTCDate(parsed.getUTCDate() - day);
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+function isCurrentLiveWeek(week: string): boolean {
+  const start = new Date(`${week.slice(0, 10)}T00:00:00Z`).getTime();
+  if (Number.isNaN(start)) return false;
+  const now = Date.now();
+  const ageDays = (now - start) / (1000 * 60 * 60 * 24);
+  return ageDays >= -1 && ageDays < 8;
+}
+
 function formatWeek(week: string): string {
-  const d = new Date(week);
-  return d.toLocaleDateString("en-GB", { month: "short", day: "numeric" });
+  const d = new Date(`${week.slice(0, 10)}T00:00:00Z`);
+  return d.toLocaleDateString("en-GB", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function formatWeekLabel(week: string): string {
+  const base = formatWeek(week);
+  return isCurrentLiveWeek(week) ? `Wk of ${base} (live)` : `Wk of ${base}`;
+}
+
+function formatTick(week: string): string {
+  const base = formatWeek(week);
+  return isCurrentLiveWeek(week) ? `${base} (live)` : base;
 }
 
 function formatCount(value: number): string {
@@ -60,19 +88,30 @@ export default function TrajectoryChart({
 
   const mergedTimeline = useMemo<MergedPoint[]>(() => {
     const map = new Map<string, MergedPoint>();
-    for (const pt of googleTrendsHistory) {
-      map.set(pt.week, { week: pt.week, google_trends: pt.score, youtube: null });
+    if (hasGt) {
+      for (const pt of googleTrendsHistory) {
+        const key = toSundayWeek(pt.week);
+        const existing = map.get(key);
+        if (existing) {
+          existing.google_trends = Math.max(existing.google_trends ?? 0, pt.score);
+        } else {
+          map.set(key, { week: key, google_trends: pt.score, youtube: null });
+        }
+      }
     }
-    for (const pt of socialHistory) {
-      const existing = map.get(pt.week);
-      if (existing) {
-        existing.youtube = pt.youtube;
-      } else {
-        map.set(pt.week, { week: pt.week, google_trends: null, youtube: pt.youtube });
+    if (hasYt) {
+      for (const pt of socialHistory) {
+        const key = toSundayWeek(pt.week);
+        const existing = map.get(key);
+        if (existing) {
+          existing.youtube = (existing.youtube ?? 0) + pt.youtube;
+        } else {
+          map.set(key, { week: key, google_trends: null, youtube: pt.youtube });
+        }
       }
     }
     return Array.from(map.values()).sort((a, b) => a.week.localeCompare(b.week));
-  }, [googleTrendsHistory, socialHistory]);
+  }, [googleTrendsHistory, socialHistory, hasGt, hasYt]);
 
   const totalWeeks = mergedTimeline.length;
 
@@ -142,7 +181,9 @@ export default function TrajectoryChart({
           </p>
           <p style={{ fontSize: 11, color: "var(--md-sys-color-on-surface-variant)", opacity: 0.85, margin: "3px 0 0" }}>
             {hasGt
-              ? "Google Search Interest is indexed 0–100 (100 = peak week over this trend's history)."
+              ? `Google Search Interest is indexed 0–100 (100 = peak week). Weekly buckets start Sunday${
+                  visibleData.length > 0 ? ` — latest point: ${formatWeekLabel(visibleData[visibleData.length - 1].week)}` : ""
+                }.`
               : "Weekly YouTube upload volume tracked via YouTube Data API v3."}
           </p>
         </div>
@@ -197,7 +238,7 @@ export default function TrajectoryChart({
           <XAxis
             dataKey="week"
             ticks={ticks}
-            tickFormatter={formatWeek}
+            tickFormatter={formatTick}
             tick={{ fill: "var(--md-sys-color-on-surface-variant)", fontSize: 11 }}
             axisLine={false}
             tickLine={false}
@@ -233,7 +274,7 @@ export default function TrajectoryChart({
               color: "var(--md-sys-color-on-surface)",
               fontSize: 12,
             }}
-            labelFormatter={(label) => `Week of ${formatWeek(label as string)}`}
+            labelFormatter={(label) => formatWeekLabel(label as string)}
             formatter={(value, name) => {
               if (name === "google_trends") return [`${value} / 100 (relative peak)`, "Google Search Interest"];
               if (name === "youtube") return [`${(value as number).toLocaleString()} videos`, "YouTube"];

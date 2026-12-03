@@ -18,19 +18,21 @@ _TTL = 86400  # 24 hours — protects YouTube 10,000 units/day free quota
 
 
 def _week_label(dt: datetime) -> str:
-    """ISO week start (Monday) as YYYY-MM-DD."""
-    monday = dt - timedelta(days=dt.weekday())
-    return monday.strftime("%Y-%m-%d")
+    """Sunday week start as YYYY-MM-DD (matches BigQuery Google Trends weekly buckets)."""
+    days_since_sunday = (dt.weekday() + 1) % 7
+    sunday = dt - timedelta(days=days_since_sunday)
+    return sunday.strftime("%Y-%m-%d")
 
 
 def _all_week_labels(cutoff_weeks: int) -> list[str]:
-    """Return all week-start labels from N weeks ago to now, oldest first."""
+    """Return all Sunday week-start labels from N weeks ago to now, oldest first."""
     now = datetime.now(tz=timezone.utc)
     return [_week_label(now - timedelta(weeks=cutoff_weeks - 1 - i)) for i in range(cutoff_weeks)]
 
 
 def is_youtube_history_cached(trend_name: str) -> bool:
-    return cache_get(f"v2_yt:{trend_name.lower()}") is not None
+    cached = cache_get(f"v2_yt:{trend_name.lower()}")
+    return isinstance(cached, dict) and sum(cached.values()) > 0
 
 
 def fetch_youtube_history(trend_name: str, cutoff_weeks: int = 13) -> dict[str, int]:
@@ -39,12 +41,12 @@ def fetch_youtube_history(trend_name: str, cutoff_weeks: int = 13) -> dict[str, 
     Splits into 4-week windows and queries each separately (50 results/window) so
     results are distributed across the full period rather than clustering in the
     most recent week. Each window costs 100 quota units; 4 windows = 400 units.
-    Cached 24h to protect quota.
+    Cached 24h on success; failed/quota-exceeded responses are NEVER negative-cached.
     Returns {week_label: video_count}.
     """
     cache_key = f"v2_yt:{trend_name.lower()}"
     cached = cache_get(cache_key)
-    if cached is not None:
+    if isinstance(cached, dict) and sum(cached.values()) > 0:
         return cached
 
     api_key = os.getenv("YOUTUBE_API_KEY")
@@ -53,6 +55,7 @@ def fetch_youtube_history(trend_name: str, cutoff_weeks: int = 13) -> dict[str, 
 
     now = datetime.now(tz=timezone.utc)
     counts: dict[str, int] = defaultdict(int)
+    failed_windows = 0
 
     try:
         youtube = build("youtube", "v3", developerKey=api_key)
@@ -88,14 +91,27 @@ def fetch_youtube_history(trend_name: str, cutoff_weeks: int = 13) -> dict[str, 
                         except ValueError:
                             pass
             except Exception as e:
+                failed_windows += 1
                 logger.warning("YouTube window %d failed for %s: %s", i, trend_name, e)
+                err_lower = str(e).lower()
+                if "quotaexceeded" in err_lower or "quota exceeded" in err_lower or "ratelimitexceeded" in err_lower:
+                    break
 
         result = dict(counts)
-        cache_set(cache_key, result, ttl_seconds=_TTL)
+        total = sum(result.values())
+        if total > 0:
+            cache_set(cache_key, result, ttl_seconds=_TTL)
+        elif failed_windows > 0:
+            logger.info(
+                "Skipping cache for %s — %d YouTube window(s) failed (avoiding 24h negative cache)",
+                trend_name,
+                failed_windows,
+            )
         logger.info(
-            "YouTube history: %d videos across %d windows for %s",
-            sum(result.values()),
+            "YouTube history: %d videos across %d windows (%d failed) for %s",
+            total,
             num_windows,
+            failed_windows,
             trend_name,
         )
         return result

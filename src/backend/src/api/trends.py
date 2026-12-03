@@ -339,8 +339,9 @@ async def get_trend_detail(trend_id: str) -> Trend:
         trend = next((t for t in dashboard.trends if t.id == trend_id), None)
         if trend is not None:
             hydrated = _hydrate_trend(trend)
-            # Auto-populate YouTube 13w seamlessly on first open if not yet cached
-            if not hydrated.social_history and os.getenv("YOUTUBE_API_KEY"):
+            # Auto-populate YouTube 13w seamlessly on first open if missing or all-zero
+            has_yt = any(p.youtube > 0 for p in (hydrated.social_history or []))
+            if not has_yt and os.getenv("YOUTUBE_API_KEY"):
                 raw_social = await backfill_trajectory(hydrated.id, hydrated.name)
                 if raw_social:
                     hydrated = _hydrate_trend(hydrated)
