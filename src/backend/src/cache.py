@@ -153,6 +153,33 @@ def cache_get(key: str) -> Any | None:
     return json.loads(value)
 
 
+def cache_get_many(keys: list[str]) -> dict[str, Any]:
+    """Fetch multiple cache keys in a single SQLite query (avoids N+1 queries)."""
+    unique_keys = list(dict.fromkeys(k for k in keys if k))
+    if not unique_keys:
+        return {}
+    conn = _get_conn()
+    now = time.time()
+    placeholders = ",".join("?" for _ in unique_keys)
+    expired: list[str] = []
+    raw_hits: list[tuple[str, str]] = []
+    with _db_lock:
+        rows = conn.execute(
+            f"SELECT key, value, expires_at FROM cache WHERE key IN ({placeholders})",
+            unique_keys,
+        ).fetchall()
+        for k, value, expires_at in rows:
+            if expires_at < now:
+                expired.append(k)
+            else:
+                raw_hits.append((k, value))
+        if expired:
+            exp_placeholders = ",".join("?" for _ in expired)
+            conn.execute(f"DELETE FROM cache WHERE key IN ({exp_placeholders})", expired)
+            conn.commit()
+    return {k: json.loads(v) for k, v in raw_hits}
+
+
 def cache_set(key: str, value: Any, ttl_seconds: int) -> None:
     conn = _get_conn()
     with _db_lock:

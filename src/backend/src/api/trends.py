@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
 from src.auth import get_verified_user
@@ -21,7 +21,12 @@ from src.engine.design_translator import translate_both_demographics
 from src.engine.discovery import ALL_SUPPORTED_REGIONS, _cache_key, run_discovery
 from src.engine.scorer import compute_blended_metrics, derive_trajectory_stage
 from src.engine.tech_pack_generator import generate_tech_pack_ai
-from src.engine.trajectory_backfiller import backfill_all, backfill_trajectory, get_social_history
+from src.engine.trajectory_backfiller import (
+    backfill_all,
+    backfill_trajectory,
+    get_social_histories_batch,
+    get_social_history,
+)
 from src.models.trend import (
     DashboardResponse,
     DesignConcept,
@@ -38,7 +43,12 @@ _ALL_REGIONS = ALL_SUPPORTED_REGIONS
 _LOOKUP_REGIONS = ALL_SUPPORTED_REGIONS
 
 
-def _hydrate_trend(trend: Trend) -> Trend:
+def _hydrate_trend(
+    trend: Trend,
+    *,
+    raw_social: list[dict] | None = None,
+    social_preloaded: bool = False,
+) -> Trend:
     """
     Patch cached 13-week YouTube history onto a trend if fresher than the snapshot,
     and normalize any legacy 'X' feed label in cached evidence text.
@@ -64,8 +74,8 @@ def _hydrate_trend(trend: Trend) -> Trend:
         if changed:
             updates["evidence"] = cleaned_ev
 
-    raw_social = get_social_history(trend.id)
-    if raw_social:
+    social_rows = raw_social if social_preloaded else get_social_history(trend.id)
+    if social_rows:
         updates["social_history"] = [
             SocialWeekPoint(
                 week=p["week"],
@@ -78,9 +88,20 @@ def _hydrate_trend(trend: Trend) -> Trend:
                 tiktok_comments=p.get("tiktok_comments", 0),
                 youtube=p.get("youtube", 0),
             )
-            for p in raw_social
+            for p in social_rows
         ]
     return trend.model_copy(update=updates) if updates else trend
+
+
+def _hydrate_trends_batch(trends: list[Trend]) -> list[Trend]:
+    """Hydrate a list of trends using a single batched SQLite query for social histories."""
+    if not trends:
+        return []
+    social_map = get_social_histories_batch([t.id for t in trends])
+    return [
+        _hydrate_trend(t, raw_social=social_map.get(t.id), social_preloaded=True)
+        for t in trends
+    ]
 
 
 # In-memory job store (sufficient for POC)
@@ -203,7 +224,10 @@ def _assemble_global_from_regions() -> dict | None:
 
 
 @router.get("/trends", response_model=DashboardResponse)
-async def get_trends(region: str | None = Query(default=None)) -> DashboardResponse:
+async def get_trends(
+    response: Response,
+    region: str | None = Query(default=None),
+) -> DashboardResponse:
     region_upper = region.upper() if region else None
 
     if region_upper:
@@ -225,11 +249,11 @@ async def get_trends(region: str | None = Query(default=None)) -> DashboardRespo
             )
 
         dashboard = DashboardResponse(**cached)
-        hydrated = [_hydrate_trend(t) for t in dashboard.trends]
-
-        # If serving from global snapshot, filter to requested region
+        trends_to_hydrate = dashboard.trends
+        # If serving from global snapshot, filter to requested region before hydrating
         if cached is global_cached and cached is not region_cached:
-            hydrated = [t for t in hydrated if region_upper in t.regions]
+            trends_to_hydrate = [t for t in trends_to_hydrate if region_upper in t.regions]
+        hydrated = _hydrate_trends_batch(trends_to_hydrate)
 
         filtered_ids = {t.id for t in hydrated}
         clusters = [
@@ -237,6 +261,7 @@ async def get_trends(region: str | None = Query(default=None)) -> DashboardRespo
             for c in dashboard.clusters
         ]
         clusters = [c for c in clusters if c.trend_ids]
+        response.headers["Cache-Control"] = "private, max-age=30"
         return dashboard.model_copy(update={"trends": hydrated, "clusters": clusters})
 
     # Global view: prefer global snapshot, fall back to assembled region snapshots
@@ -250,7 +275,8 @@ async def get_trends(region: str | None = Query(default=None)) -> DashboardRespo
         )
 
     dashboard = DashboardResponse(**cached)
-    all_hydrated = [_hydrate_trend(t) for t in dashboard.trends]
+    all_hydrated = _hydrate_trends_batch(dashboard.trends)
+    response.headers["Cache-Control"] = "private, max-age=30"
     return dashboard.model_copy(update={"trends": all_hydrated})
 
 
@@ -330,7 +356,7 @@ async def get_trends_history(
 
 
 @router.get("/trends/{trend_id}", response_model=Trend)
-async def get_trend_detail(trend_id: str) -> Trend:
+async def get_trend_detail(trend_id: str, response: Response) -> Trend:
     sources = [cache_get(_cache_key(None))] + [cache_get(_cache_key(geo)) for geo in _LOOKUP_REGIONS]
     for cached in sources:
         if not cached:
@@ -346,14 +372,15 @@ async def get_trend_detail(trend_id: str) -> Trend:
                 if raw_social:
                     hydrated = _hydrate_trend(hydrated)
                     hydrated = _recompute_with_social(hydrated, raw_social)
+            response.headers["Cache-Control"] = "private, max-age=30"
             return hydrated
     raise HTTPException(status_code=404, detail=f"Trend '{trend_id}' not found.")
 
 
 @router.post("/trends/{trend_id}/backfill", response_model=Trend)
-async def backfill_single_trend(trend_id: str) -> Trend:
+async def backfill_single_trend(trend_id: str, response: Response) -> Trend:
     """Admin/force-refresh 13-week YouTube history for a single trend."""
-    trend = await get_trend_detail(trend_id)
+    trend = await get_trend_detail(trend_id, response)
     raw_social = await backfill_trajectory(trend.id, trend.name, force=True)
     hydrated = _hydrate_trend(trend)
     if raw_social:
@@ -447,12 +474,14 @@ _DESIGN_CACHE_TTL = 86400  # 24 hours
 @router.get("/trends/{trend_id}/design", response_model=TrendDesignResponse)
 async def get_trend_design(
     trend_id: str,
+    http_response: Response,
     force: bool = Query(default=False),
 ) -> TrendDesignResponse:
     cache_key = f"trend_design:{trend_id}"
     if not force:
         cached = cache_get(cache_key)
         if cached is not None:
+            http_response.headers["Cache-Control"] = "private, max-age=300"
             return TrendDesignResponse(**cached)
 
     # Look up the trend to get name/cluster/summary/regions
@@ -490,4 +519,5 @@ async def get_trend_design(
         generated_at=datetime.utcnow().isoformat(),
     )
     cache_set(cache_key, response.model_dump(), ttl_seconds=_DESIGN_CACHE_TTL)
+    http_response.headers["Cache-Control"] = "private, max-age=300"
     return response

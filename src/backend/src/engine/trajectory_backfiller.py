@@ -8,7 +8,7 @@ and on first open if a trend is not yet cached.
 import asyncio
 import logging
 
-from src.cache import cache_get, cache_set
+from src.cache import cache_get, cache_get_many, cache_set
 from src.collectors.social_history import (
     build_social_history,
     fetch_youtube_history,
@@ -30,6 +30,19 @@ def get_social_history(slug: str) -> list[dict] | None:
     if isinstance(cached, list) and any(p.get("youtube", 0) > 0 for p in cached):
         return cached
     return None
+
+
+def get_social_histories_batch(slugs: list[str]) -> dict[str, list[dict]]:
+    """Batch-fetch cached 13-week YouTube histories for many trends in one SQLite query."""
+    if not slugs:
+        return {}
+    key_to_slug = {_history_key(s): s for s in slugs}
+    cached_map = cache_get_many(list(key_to_slug.keys()))
+    result: dict[str, list[dict]] = {}
+    for key, val in cached_map.items():
+        if isinstance(val, list) and any(p.get("youtube", 0) > 0 for p in val):
+            result[key_to_slug[key]] = val
+    return result
 
 
 async def backfill_trajectory(slug: str, name: str, force: bool = False) -> list[dict]:

@@ -103,3 +103,35 @@ def test_watchlist_crud_endpoints(monkeypatch, tmp_path):
     r3 = client.put("/api/watchlist/gta_6", json={"status": "none"})
     assert r3.status_code == 200
     assert r3.json()["count"] == 0
+
+
+def test_cache_get_many_and_gzip_compression(monkeypatch, tmp_path):
+    import src.cache as cache_mod
+
+    monkeypatch.setattr(cache_mod, "_DB_PATH", str(tmp_path / "batch_test.db"))
+    monkeypatch.setattr(cache_mod, "_conn", None)
+    monkeypatch.setattr(cache_mod, "_GCS_BUCKET", "")
+
+    cache_mod.cache_set("k1", {"a": 1}, ttl_seconds=60)
+    cache_mod.cache_set("k2", {"b": 2}, ttl_seconds=60)
+    cache_mod.cache_set("expired", {"c": 3}, ttl_seconds=-10)
+
+    hits = cache_mod.cache_get_many(["k1", "k2", "expired", "missing", "k1"])
+    assert hits == {"k1": {"a": 1}, "k2": {"b": 2}}
+
+    # Verify GZip middleware compresses large responses (>1000 bytes)
+    large_snapshot = {
+        "refreshed_at": "2026-12-03T20:00:00Z",
+        "trends": [],
+        "clusters": [
+            {"id": f"c{i}", "name": f"Cluster {i}", "trend_ids": [], "description": "x" * 100}
+            for i in range(20)
+        ],
+        "total_discovered": 20,
+        "total_classified_music": 0,
+    }
+    cache_mod.cache_set("dashboard_snapshot", large_snapshot, ttl_seconds=60)
+    resp = client.get("/api/trends", headers={"Accept-Encoding": "gzip"})
+    assert resp.status_code == 200
+    assert resp.headers.get("content-encoding") == "gzip"
+    assert "max-age=30" in resp.headers.get("cache-control", "")
