@@ -5,6 +5,14 @@
 **/.env.*
 **/__pycache__
 **/.pytest_cache
+**/.ruff_cache
 **/data/*.db*
+**/tests
+backend/scripts
+**/tsconfig.tsbuildinfo
+**/apphosting.yaml
+**/DESIGN.md
+deploy-cloud-run.sh
+cloudbuild.yaml
 .DS_Store
 *.log
