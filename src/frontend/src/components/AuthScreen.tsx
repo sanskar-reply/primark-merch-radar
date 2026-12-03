@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isFirebaseConfigured, signInWithGoogleFirebase } from "@/lib/firebase";
 import type { UserProfile } from "@/lib/types";
 import styles from "./AuthScreen.module.scss";
 
@@ -11,11 +12,28 @@ interface Props {
 
 export default function AuthScreen({ user, onAuthenticated }: Props) {
   const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const firebaseEnabled = isFirebaseConfigured();
 
   const handleContinue = async () => {
     setSigningIn(true);
-    await new Promise((r) => setTimeout(r, 420));
-    onAuthenticated();
+    setAuthError(null);
+    try {
+      if (firebaseEnabled) {
+        const fbUser = await signInWithGoogleFirebase();
+        if (!fbUser) {
+          setAuthError("Sign-in cancelled. Please try again.");
+          setSigningIn(false);
+          return;
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 260));
+      }
+      onAuthenticated();
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : "Firebase sign-in failed");
+      setSigningIn(false);
+    }
   };
 
   return (
@@ -33,15 +51,15 @@ export default function AuthScreen({ user, onAuthenticated }: Props) {
               Cultural intelligence for faster high-street buying.
             </h1>
             <p className={styles.sub}>
-              Real-time demand signals across UK, Ireland, Europe &amp; US — paired with
-              grounded evidence, brand safety screening, and instant garment briefs.
+              Real-time BigQuery Google Trends &amp; YouTube demand signals across UK, Ireland,
+              Europe &amp; US — paired with cross-market spillover analytics and AI garment briefs.
             </p>
           </div>
 
           <div className={styles.featurePills}>
-            <span>Google Trends</span>
+            <span>BigQuery Google Trends</span>
             <span>YouTube Velocity</span>
-            <span>Apple Music Charts</span>
+            <span>Market Spillover</span>
             <span>AI Garment Studio</span>
           </div>
         </div>
@@ -67,6 +85,12 @@ export default function AuthScreen({ user, onAuthenticated }: Props) {
             </div>
           )}
 
+          {authError && (
+            <div style={{ fontSize: 12, color: "var(--color-remove)", padding: "8px 12px", borderRadius: 10, background: "rgba(217, 48, 37, 0.1)" }}>
+              {authError}
+            </div>
+          )}
+
           <button
             type="button"
             className={styles.ssoBtn}
@@ -79,14 +103,24 @@ export default function AuthScreen({ user, onAuthenticated }: Props) {
               <path fill="#FFFFFF" opacity="0.85" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z" />
               <path fill="#FFFFFF" opacity="0.95" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z" />
             </svg>
-            <span>{signingIn ? "Entering workspace…" : "Continue with Primark SSO"}</span>
+            <span>
+              {signingIn
+                ? "Signing in…"
+                : firebaseEnabled
+                  ? "Sign in with Google (Firebase Auth)"
+                  : "Continue (Local Preview)"}
+            </span>
           </button>
 
           <div className={styles.securityNote}>
             <span className="material-symbols-rounded" style={{ fontSize: 16 }}>
               shield_lock
             </span>
-            <span>Protected by Google Cloud IAP · Least-Privilege IAM</span>
+            <span>
+              {firebaseEnabled
+                ? "Protected by Firebase Authentication · Verified ID Tokens"
+                : "Local Preview Mode · Add NEXT_PUBLIC_FIREBASE_* for Google SSO"}
+            </span>
           </div>
         </div>
       </div>

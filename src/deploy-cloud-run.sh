@@ -36,6 +36,7 @@ gcloud services enable \
   artifactregistry.googleapis.com \
   secretmanager.googleapis.com \
   iap.googleapis.com \
+  bigquery.googleapis.com \
   --project="$PROJECT_ID" --account="$ACCOUNT"
 
 echo "==> 2. Ensuring Artifact Registry repository & GCS cache bucket exist..."
@@ -76,12 +77,18 @@ upsert_secret() {
 upsert_secret "primark-gemini-api-key" "${GEMINI_API_KEY:-}"
 upsert_secret "primark-youtube-api-key" "${YOUTUBE_API_KEY:-}"
 
-PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --account="$ACCOUNT" --format="value(projectNumber)")
-RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+RUNTIME_SA="primark-watch-it-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$RUNTIME_SA" --project="$PROJECT_ID" --account="$ACCOUNT" >/dev/null 2>&1 \
+  || gcloud iam service-accounts create "primark-watch-it-sa" --display-name="Primark Watch.it Runtime SA" --project="$PROJECT_ID" --account="$ACCOUNT"
 
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="roles/secretmanager.secretAccessor" \
+  --account="$ACCOUNT" >/dev/null
+
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:${RUNTIME_SA}" \
+  --role="roles/bigquery.jobUser" \
   --account="$ACCOUNT" >/dev/null
 
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
@@ -89,15 +96,26 @@ gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --role="roles/storage.objectAdmin" \
   --account="$ACCOUNT" >/dev/null
 
-echo "==> 4. Building unified container via Cloud Build..."
-gcloud builds submit --tag "$IMAGE" --project="$PROJECT_ID" --account="$ACCOUNT" .
+# Load optional public Firebase Web App config from frontend/.env.local (not committed)
+if [[ -f "frontend/.env.local" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source frontend/.env.local
+  set +a
+fi
 
-echo "==> 5. Deploying to Cloud Run (${REGION}) with Direct IAP..."
+echo "==> 4. Building unified container via Cloud Build..."
+gcloud builds submit --config=cloudbuild.yaml \
+  --substitutions="_IMAGE=${IMAGE},_FIREBASE_API_KEY=${NEXT_PUBLIC_FIREBASE_API_KEY:-},_FIREBASE_AUTH_DOMAIN=${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-},_FIREBASE_PROJECT_ID=${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-},_FIREBASE_APP_ID=${NEXT_PUBLIC_FIREBASE_APP_ID:-}" \
+  --project="$PROJECT_ID" --account="$ACCOUNT" .
+
+echo "==> 5. Deploying to Cloud Run (${REGION}) with Direct IAP + Firebase Auth..."
 gcloud beta run deploy "$SERVICE" \
   --image="$IMAGE" \
   --region="$REGION" \
   --project="$PROJECT_ID" \
   --account="$ACCOUNT" \
+  --service-account="$RUNTIME_SA" \
   --no-allow-unauthenticated \
   --iap \
   --min-instances=0 \
@@ -106,8 +124,25 @@ gcloud beta run deploy "$SERVICE" \
   --cpu=1 \
   --cpu-boost \
   --timeout=300 \
-  --set-env-vars="USE_GEMINI=true,GEMINI_FAST_MODEL=gemini-3.5-flash-lite,GEMINI_SMART_MODEL=gemini-3.5-flash-lite,GEMINI_SEARCH_MODEL=gemini-3.5-flash-lite,CACHE_DB_PATH=/tmp/cache.db,CACHE_GCS_BUCKET=${BUCKET}" \
+  --set-env-vars="USE_GEMINI=true,GEMINI_FAST_MODEL=gemini-3.5-flash-lite,GEMINI_SMART_MODEL=gemini-3.5-flash-lite,GEMINI_SEARCH_MODEL=gemini-3.5-flash-lite,BQ_PROJECT_ID=${PROJECT_ID},FIREBASE_PROJECT_ID=${PROJECT_ID},AUTO_WARM_ON_STARTUP=true,CACHE_DB_PATH=/tmp/cache.db,CACHE_GCS_BUCKET=${BUCKET}" \
   --set-secrets="GEMINI_API_KEY=primark-gemini-api-key:latest,YOUTUBE_API_KEY=primark-youtube-api-key:latest"
+
+echo "==> 5b. Creating/updating Cloud Run Job for scheduled background discovery (IAM-triggered, zero OIDC HTTP)..."
+REFRESH_JOB="${SERVICE}-refresh-job"
+gcloud run jobs deploy "$REFRESH_JOB" \
+  --image="$IMAGE" \
+  --region="$REGION" \
+  --project="$PROJECT_ID" \
+  --account="$ACCOUNT" \
+  --service-account="$RUNTIME_SA" \
+  --command="/app/backend/.venv/bin/python" \
+  --args="-m,src.scripts.run_refresh" \
+  --memory=1Gi \
+  --cpu=1 \
+  --task-timeout=600 \
+  --set-env-vars="PYTHONPATH=/app/backend,USE_GEMINI=true,GEMINI_FAST_MODEL=gemini-3.5-flash-lite,GEMINI_SMART_MODEL=gemini-3.5-flash-lite,GEMINI_SEARCH_MODEL=gemini-3.5-flash-lite,BQ_PROJECT_ID=${PROJECT_ID},CACHE_DB_PATH=/tmp/cache.db,CACHE_GCS_BUCKET=${BUCKET}" \
+  --set-secrets="GEMINI_API_KEY=primark-gemini-api-key:latest,YOUTUBE_API_KEY=primark-youtube-api-key:latest" \
+  || echo "NOTE: Cloud Run Job deploy skipped."
 
 echo "==> 6. Granting IAP access to allowlisted users..."
 for email in "${ALLOWLIST_EMAILS[@]}"; do
