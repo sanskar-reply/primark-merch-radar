@@ -28,6 +28,7 @@ wheels/
 # Env / secrets
 .env
 .env.*
+!.env.example
 
 # SQLite cache — track the live db so the team can share it
 # data/cache.db is committed; empty root-level cache.db is not

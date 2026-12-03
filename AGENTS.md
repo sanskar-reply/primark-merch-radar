@@ -4,11 +4,12 @@ Operating guidelines for human engineers and AI coding agents working in this re
 
 ## 1. Repository Layout
 * `src/` — **Active codebase** (`src/backend` FastAPI + Python 3.13/`uv`, `src/frontend` Next.js 15 + React 19 + SCSS M3 tokens, `src/Dockerfile`, `src/deploy-cloud-run.sh`).
-* `archive/` — Legacy prototypes (`archive/trial1`, `archive/primark-trends-demo`). Do not modify unless explicitly requested.
+* `docs/` — Editable Excalidraw architecture blueprints and the authoritative uncapped API cost & GCP scaling forecast (`docs/API_COST_AND_SCALING_FORECAST.md`).
+* **Design System:** Follow [`src/frontend/DESIGN.md`](src/frontend/DESIGN.md) for all UI changes — official Primark brand tokens (`_m3-tokens.scss`), de-boxified M3 tonal elevation, typography (`Nunito` / `Plus Jakarta Sans` / `JetBrains Mono` / subsetted `Material Symbols Rounded`), and `< 3 clicks` evidence clarity.
 
 ## 2. Local Development & Ports
-* **Frontend:** `http://localhost:5211` (`NEXT_PUBLIC_API_URL=http://localhost:8211/api`)
-* **Backend:** `http://localhost:8211` (`ALLOWED_ORIGINS=http://localhost:5211`)
+* **Default Local Ports (GitHub / Fresh Clones):** Backend `http://127.0.0.1:8000`, Frontend `http://localhost:3000` (with `/api/*` rewrite to `BACKEND_INTERNAL_URL`, or explicit `NEXT_PUBLIC_API_URL`).
+* **Multi-Workspace Port Isolation (Local Agent Sessions):** When running locally alongside other workspaces, resolve deterministic non-colliding ports via the `local-port-management` skill instead of hardcoding personal ports in tracked repository files (`README.md`, `AGENTS.md`, `.env.example`).
 * Always verify changes with `npm run build` in `src/frontend` (`NEXT_PUBLIC_API_URL=/api`) before deploying.
 
 ## 3. AI Models & Environment Variables (`src/backend/.env`)

@@ -38,6 +38,7 @@ primark-merch-radar/
 ├── .github/workflows/
 │   └── ci.yml                       # Automated pytest, ruff, basedpyright, tsc & Next.js build
 ├── docs/
+│   ├── API_COST_AND_SCALING_FORECAST.md # Uncapped API consumption & cost scaling forecast
 │   ├── high-level-architecture.excalidraw
 │   ├── information-flow.excalidraw
 │   └── user-flow.excalidraw
@@ -50,15 +51,13 @@ primark-merch-radar/
 │   │   │   ├── scripts/             # run_refresh.py (Cloud Run Job entrypoint)
 │   │   │   ├── auth.py              # Firebase ID token verification & domain guard
 │   │   │   └── cache.py             # SQLite + GCS sync (trends, history log, buyer watchlist, BQ snapshot)
-│   │   └── tests/                   # 22 unit & FastAPI TestClient tests
+│   │   └── tests/                   # 25 unit & FastAPI TestClient tests
 │   ├── frontend/                    # Next.js 15 + React 19 + SCSS Modules (Light & Dark WCAG AA themes)
 │   │   ├── apphosting.yaml          # Firebase App Hosting config (optional split hosting)
 │   │   └── DESIGN.md                # Primark brand tokens & UI guidelines
 │   ├── Dockerfile                   # Unified non-root Cloud Run container (Next.js + FastAPI)
 │   ├── cloudbuild.yaml              # Cloud Build config passing NEXT_PUBLIC_FIREBASE_* build args
-│   ├── deploy-cloud-run.sh          # One-command deploy: APIs, GCS cache, Secrets, Cloud Run & Refresh Job
-│   └── COST_AND_HOSTING.md          # Monthly GCP & Gemini API unit economics
-├── archive/                         # Early historical prototypes
+│   └── deploy-cloud-run.sh          # One-command deploy: APIs, GCS cache, Secrets, Cloud Run & Refresh Job
 ├── AGENTS.md                        # Engineering & agent operating guidelines
 └── README.md
 ```
@@ -85,27 +84,34 @@ primark-merch-radar/
 - Node.js `20+` (or `22`) and `npm`
 - Google Cloud ADC (`gcloud auth application-default login`) with `roles/bigquery.jobUser` on your GCP project
 
-### 1. Backend (port `8211`)
+### 1. Backend API
 
 ```bash
 cd src/backend
 cp .env.example .env
 # Fill in GEMINI_API_KEY, YOUTUBE_API_KEY, and BQ_PROJECT_ID=<your-gcp-project>
 uv sync --dev
-uv run python -m uvicorn src.main:app --host 127.0.0.1 --port 8211
+uv run python -m uvicorn src.main:app --reload
 ```
 
-### 2. Frontend (port `5211`)
+This starts FastAPI on `http://127.0.0.1:8000` by default (pass `--port <PORT>` and update `ALLOWED_ORIGINS` in `.env` if you prefer custom ports).
+
+### 2. Frontend App
 
 ```bash
 cd src/frontend
 npm install
 # Optional: create .env.local with NEXT_PUBLIC_FIREBASE_* values for real Google SSO
 # Without .env.local, Watch.it runs in Local Preview auth mode automatically.
-NEXT_PUBLIC_API_URL=http://localhost:8211/api npx next dev -p 5211
+npm run dev
 ```
 
-Open [http://localhost:5211](http://localhost:5211).
+Open [http://localhost:3000](http://localhost:3000). Next.js automatically proxies `/api/*` to the backend via `BACKEND_INTERNAL_URL` (default `http://127.0.0.1:8000`), or you can point the frontend directly at any backend URL with `NEXT_PUBLIC_API_URL`.
+
+> **Tip (Lower CPU / Production-Like Local Testing):** To run locally without Next.js dev/HMR overhead, build once and serve the production bundle:
+> ```bash
+> cd src/frontend && npm run build && npm run start
+> ```
 
 ---
 
@@ -114,7 +120,7 @@ Open [http://localhost:5211](http://localhost:5211).
 The same checks run automatically via [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 ```bash
-# Backend tests (22 tests — zero network/GCP calls required)
+# Backend tests (25 tests — zero network/GCP calls required)
 cd src/backend
 TESTING=1 AUTO_WARM_ON_STARTUP=false uv run python -m pytest -v
 
@@ -147,4 +153,4 @@ GCP_ACCOUNT=<your-gcp-account> ./deploy-cloud-run.sh <GCP_PROJECT_ID> [extra_iap
 - **Direct IAP + Firebase Auth (default in `deploy-cloud-run.sh`):** Cloud Run enforces Google Cloud IAP (`--no-allow-unauthenticated --iap`) at the edge, plus Firebase Google SSO inside the app. Only identities granted `roles/iap.httpsResourceAccessor` can reach the login page.
 - **Firebase Auth Front-Door Only (optional, when sharing externally):** If your GCP org permits public ingress (`--allow-unauthenticated`), disable `--iap` and set `FIREBASE_AUTH_REQUIRED=true` (with `ALLOWED_EMAIL_DOMAINS` as needed) so every visitor lands directly on the branded Watch.it Sign-In screen while `/api/*` requires a verified Firebase ID token.
 
-See [`src/COST_AND_HOSTING.md`](src/COST_AND_HOSTING.md) for monthly GCP and Gemini unit economics.
+See [`docs/API_COST_AND_SCALING_FORECAST.md`](docs/API_COST_AND_SCALING_FORECAST.md) for the uncapped API consumption forecast (5-buyer 2-week pilot through enterprise scale), social source evaluation, and GCP production upgrade path.
