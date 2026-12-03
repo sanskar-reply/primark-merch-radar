@@ -18,9 +18,16 @@ jobs:
       run:
         working-directory: src/backend
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout repository (SHA-256 compatible)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --no-tags --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --detach "$GITHUB_SHA" 2>/dev/null || true
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
@@ -43,9 +50,16 @@ jobs:
       run:
         working-directory: src/frontend
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout repository (SHA-256 compatible)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --no-tags --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --detach "$GITHUB_SHA" 2>/dev/null || true
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
