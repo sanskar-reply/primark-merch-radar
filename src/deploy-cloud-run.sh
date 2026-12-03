@@ -84,16 +84,21 @@ gcloud iam service-accounts describe "$RUNTIME_SA" --project="$PROJECT_ID" --acc
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="roles/secretmanager.secretAccessor" \
+  --condition=None \
+  --quiet \
   --account="$ACCOUNT" >/dev/null
 
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="roles/bigquery.jobUser" \
+  --condition=None \
+  --quiet \
   --account="$ACCOUNT" >/dev/null
 
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="roles/storage.objectAdmin" \
+  --quiet \
   --account="$ACCOUNT" >/dev/null
 
 # Load optional public Firebase Web App config from frontend/.env.local (not committed)
@@ -153,7 +158,8 @@ for email in "${ALLOWLIST_EMAILS[@]}"; do
     --project="$PROJECT_ID" \
     --account="$ACCOUNT" \
     --member="user:${email}" \
-    --role="roles/iap.httpsResourceAccessor" >/dev/null
+    --role="roles/iap.httpsResourceAccessor" \
+    --quiet >/dev/null
   echo "   ✓ Granted IAP access to ${email}"
 done
 
