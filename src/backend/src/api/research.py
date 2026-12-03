@@ -4,6 +4,8 @@ from datetime import datetime
 
 from fastapi import APIRouter, Query
 
+from src.collectors.google_trends import get_trends_snapshot, lookup_trend_history
+from src.engine.discovery import ALL_SUPPORTED_REGIONS, CORE_REGIONS
 from src.engine.keyword_oracle import web_search_oracle_full
 from src.models.trend import OracleCandidate, OraclePreviewResponse
 
@@ -11,98 +13,61 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/research", tags=["research"])
 
-_VALID_REGIONS = {"GB", "ES", "FR", "PL"}
-_GT_THRESHOLD = 5  # below this → deprioritise as peaked
-
-
-async def _google_trends_score(keyword: str, geo: str) -> int | None:
-    """
-    Check 7-day Google Trends interest for `keyword` in `geo`.
-    Returns 0-100 score, or None on error.
-    """
-    try:
-        from pytrends.request import TrendReq
-
-        pt = await asyncio.to_thread(TrendReq, hl="en-US", tz=0, timeout=(10, 25))
-        await asyncio.to_thread(
-            pt.build_payload,
-            [keyword[:100]],
-            cat=0,
-            timeframe="now 7-d",
-            geo=geo,
-        )
-        df = await asyncio.to_thread(pt.interest_over_time)
-        if df is None or df.empty:
-            return None
-        col = df.columns[0]
-        max_val: int = df[col].max()  # type: ignore[assignment]
-        return int(max_val)
-    except Exception as e:
-        logger.debug("GT score failed for %s/%s: %s", keyword, geo, e)
-        return None
+_VALID_REGIONS = set(ALL_SUPPORTED_REGIONS)
 
 
 @router.post("/preview", response_model=OraclePreviewResponse)
 async def preview_discovery(
-    regions: list[str] = Query(default=["GB", "ES", "FR", "PL"]),
+    regions: list[str] = Query(default=CORE_REGIONS),
 ) -> OraclePreviewResponse:
     """
-    Run the oracle layer only (Gemini search + Google Trends validation).
-    No Apify, YouTube, or Instagram calls. Use this to validate research direction
-    before committing to a full discovery run.
+    Run the research oracle + official BigQuery Google Trends validation
+    (replaces broken pytrends scraping — zero 429 rate limits).
     """
     clean_regions = [r.upper() for r in regions if r.upper() in _VALID_REGIONS]
     if not clean_regions:
         clean_regions = ["GB"]
 
     generated_at = datetime.utcnow().isoformat()
+    logger.info("Research preview: running oracle + BigQuery GT validation for %s", clean_regions)
 
-    logger.info("Research preview: running oracle for regions %s", clean_regions)
-    raw_candidates = await web_search_oracle_full(clean_regions)
-    logger.info("Oracle returned %d candidates", len(raw_candidates))
+    raw_candidates, bq_snapshot = await asyncio.gather(
+        web_search_oracle_full(clean_regions),
+        get_trends_snapshot(clean_regions, weeks_back=13),
+    )
 
-    # Google Trends validation — run in parallel, one per candidate
-    async def _validate(item: dict) -> dict:
-        score = await _google_trends_score(item["search_keyword"], item["geo"])
-        item = dict(item)
-        if score is not None and score < _GT_THRESHOLD:
-            # Keep but deprioritise — GT can lag on very new things
-            item["momentum"] = "peaked"
-        item["google_trends_score"] = score
-        return item
+    candidates: list[OracleCandidate] = []
+    for c in raw_candidates:
+        kw = c.get("search_keyword") or c["name"]
+        gt_match = lookup_trend_history(bq_snapshot, kw, [c["geo"]])
+        gt_score: int | None = None
+        if gt_match and gt_match.weekly_interest:
+            gt_score = max(int(p["score"]) for p in gt_match.weekly_interest[-4:])
 
-    validated = await asyncio.gather(*[_validate(c) for c in raw_candidates])
+        sources = list(c.get("sources") or [])
+        if gt_match and "bigquery_google_trends" not in sources:
+            sources.append("bigquery_google_trends")
 
-    candidates = [
-        OracleCandidate(
-            name=c["name"],
-            geo=c["geo"],
-            type=c.get("type", "artist"),
-            momentum=c.get("momentum", "rising"),
-            why=c.get("why", ""),
-            hashtags=c.get("hashtags") or [],
-            search_keyword=c.get("search_keyword") or c["name"],
-            google_trends_score=c.get("google_trends_score"),
-            sources=c.get("sources") or [],
+        candidates.append(
+            OracleCandidate(
+                name=c["name"],
+                geo=c["geo"],
+                type=c.get("type", "artist"),
+                momentum=c.get("momentum", "rising"),
+                why=c.get("why", ""),
+                hashtags=c.get("hashtags") or [],
+                search_keyword=kw,
+                google_trends_score=gt_score,
+                sources=sources,
+            )
         )
-        for c in validated
-    ]
 
-    # Sort: breaking first, then rising, then peaked; within tier by GT score desc
     _momentum_order = {"breaking": 0, "rising": 1, "peaked": 2}
     candidates.sort(
         key=lambda c: (
             _momentum_order.get(c.momentum, 1),
             -(c.google_trends_score or 0),
         )
-    )
-
-    logger.info(
-        "Preview complete: %d candidates (%d breaking, %d rising, %d peaked)",
-        len(candidates),
-        sum(1 for c in candidates if c.momentum == "breaking"),
-        sum(1 for c in candidates if c.momentum == "rising"),
-        sum(1 for c in candidates if c.momentum == "peaked"),
     )
 
     return OraclePreviewResponse(

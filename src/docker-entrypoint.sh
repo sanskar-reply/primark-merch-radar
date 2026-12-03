@@ -20,6 +20,8 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-# Start Next.js frontend on Cloud Run $PORT (default 8080)
+# Start Next.js standalone server directly with node (no npx overhead)
 cd /app/frontend
-exec npx next start -H 0.0.0.0 -p "${PORT:-8080}"
+export HOSTNAME=0.0.0.0
+export PORT="${PORT:-8080}"
+exec node /app/frontend/server.js

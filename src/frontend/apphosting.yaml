@@ -1,0 +1,30 @@
+# Firebase App Hosting configuration for Primark Watch.it Next.js 15 Frontend
+# Deploy with: firebase apphosting:backends:create --project=gen-ai-sandbox --account=<your-work-email>
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 0
+  maxInstances: 4
+  concurrency: 80
+
+env:
+  - variable: NEXT_PUBLIC_API_URL
+    value: https://primark-merch-radar-api-europe-west2.a.run.app/api
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: gen-ai-sandbox
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: gen-ai-sandbox.firebaseapp.com
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    secret: primark-firebase-web-api-key
+    availability:
+      - BUILD
+      - RUNTIME

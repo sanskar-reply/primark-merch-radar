@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
+import useSWR from "swr";
 import { fetchTrendDesign } from "@/lib/api";
 import type { DesignConcept, TechPack, TrendDesignResponse } from "@/lib/types";
 import ProvenanceBadge from "./ProvenanceBadge";
-import TechPackModal from "./TechPackModal";
 import styles from "./DesignPanel.module.scss";
+
+const TechPackModal = dynamic(() => import("./TechPackModal"), { ssr: false });
 
 interface Props {
   trendId: string;
@@ -20,7 +23,16 @@ const TAB_LABELS: Record<DemoTab, string> = {
 };
 
 export default function DesignPanel({ trendId, trendName }: Props) {
-  const [design, setDesign] = useState<TrendDesignResponse | null>(null);
+  const { data: design, mutate: mutateDesign } = useSWR<TrendDesignResponse | null>(
+    `trend-design-${trendId}`,
+    null,
+    {
+      revalidateOnMount: false,
+      revalidateOnFocus: false,
+      revalidateIfStale: false,
+      revalidateOnReconnect: false,
+    }
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DemoTab>("gen_z");
@@ -31,7 +43,7 @@ export default function DesignPanel({ trendId, trendName }: Props) {
     setError(null);
     try {
       const result = await fetchTrendDesign(trendId, force);
-      setDesign(result);
+      await mutateDesign(result, { revalidate: false });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to generate designs");
     } finally {
@@ -116,6 +128,7 @@ export default function DesignPanel({ trendId, trendName }: Props) {
                 <img
                   src={activeConcept.image_data_url}
                   alt={activeConcept.product_title}
+                  decoding="async"
                   style={{
                     width: "100%",
                     maxWidth: 260,
@@ -130,6 +143,7 @@ export default function DesignPanel({ trendId, trendName }: Props) {
                 <img
                   src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeConcept.svg)}`}
                   alt={activeConcept.product_title}
+                  decoding="async"
                   className={styles.svgContainer}
                   style={{ width: 200, height: 200, objectFit: "contain" }}
                 />

@@ -14,11 +14,12 @@ logger = logging.getLogger(__name__)
 _CONFIDENCE_WEIGHTS = {
     TrendSource.GOOGLE: 3,
     TrendSource.YOUTUBE: 2,
-    TrendSource.X: 3,  # oracle-derived — high weight as it's curated by the LLM
+    TrendSource.X: 3,  # editorial press / web oracle signal
     TrendSource.INSTAGRAM: 2,
     TrendSource.TIKTOK: 2,
 }
 _FUZZY_MERGE_THRESHOLD = 85
+_VALID_VERTICALS = {"Music", "Sport × Culture", "Film & Gaming", "Aesthetics"}
 
 
 def _normalise(text: str) -> str:
@@ -77,151 +78,117 @@ def _merge_signals(
 
 async def classify_music_artists(
     raw_signals: list[RawSignal],
-    max_results: int = 20,
-) -> list[tuple[str, str, list[TrendSource], list[str]]]:
+    max_results: int = 24,
+    demographic: str = "all",
+) -> list[tuple[str, str, list[TrendSource], list[str], str]]:
     """
-    Returns list of (canonical_display_name, slug, sources, regions) for music/culture trends only.
+    Deduplicate and classify commercial Primark merch candidates across all 4 verticals.
+    Returns list of (canonical_display_name, slug, sources, regions, vertical).
     """
     if not raw_signals:
         return []
 
-    # First deduplicate
     merged = _merge_signals(raw_signals)
 
-    # Oracle items (TrendSource.X) are curated by the LLM and must always reach
-    # the classifier — they have only one signal so score low vs. multi-region
-    # Google Trends terms, but they represent the highest-quality candidates.
     oracle_items = [g for g in merged if TrendSource.X in g[1]]
     non_oracle = [g for g in merged if TrendSource.X not in g[1]]
-    filler_slots = max(0, 60 - len(oracle_items))
+    filler_slots = max(0, 65 - len(oracle_items))
     top_merged = oracle_items + non_oracle[:filler_slots]
 
-    # Classify in batches of 25 in parallel (asyncio.to_thread) for ~3x faster Refresh
     _CLASSIFY_BATCH = 25
-    batches = [
-        top_merged[i : i + _CLASSIFY_BATCH]
-        for i in range(0, len(top_merged), _CLASSIFY_BATCH)
-    ]
+    batches = [top_merged[i : i + _CLASSIFY_BATCH] for i in range(0, len(top_merged), _CLASSIFY_BATCH)]
 
-    async def _classify_one_batch(batch: list) -> list[str]:
+    demo_context = {
+        "all": "Gen Z (15–25), Millennials (26–40), and Kids & Family",
+        "gen_z": "Gen Z (15–25)",
+        "millennial": "Millennials (26–40)",
+        "kids_family": "Kids & Family (ages 4–14 & parents)",
+    }.get(demographic, "Gen Z, Millennials, and Kids & Family")
+
+    async def _classify_one_batch(batch: list) -> list[dict[str, str]]:
         names_for_llm = [name for name, _, _, _ in batch]
         prompt = (
-            "You are a trend analyst for Primark, a UK high-street retailer targeting 16–40 year olds.\n\n"
-            "From the list below, identify items that would resonate as licensed or inspired merchandise "
-            "at a mainstream high-street retailer — things Gen Z and Millennials would wear or buy.\n\n"
-            "INCLUDE:\n"
-            "- Music artists, bands, DJs, and musical acts with a fan following\n"
-            "- Aesthetic or lifestyle movements with clear wearability "
-            '(e.g. "brat summer", "gorpcore", "indie sleaze", "Y2K revival", "blokecore")\n'
-            "- Festivals, concerts, or cultural events with strong visual/outfit identity\n"
-            "- K-pop, J-pop, or global acts with active fan communities\n"
-            "- Film, TV, anime, or gaming moments crossing into streetwear or fan culture\n"
-            "- Sport × culture crossovers with streetwear appeal (e.g. Jude Bellingham, F1 paddock)\n"
-            "- Cultural moments where people are already making or buying fan merchandise\n\n"
-            "EXCLUDE: food brands, politicians, generic news, pure sports match fixtures "
-            "with no fashion angle, unrelated TV with no merch demand.\n\n"
-            "For each item identified, return its properly capitalised canonical name.\n\n"
+            f"You are a buying and licensing trend analyst for Primark, targeting {demo_context}.\n\n"
+            "From the list below, select items with genuine licensed or fashion-inspired merchandise potential "
+            "and assign each to ONE of Primark's 4 verticals:\n"
+            '- "Music": artists, bands, DJs, K-pop/Latin/local acts, tours, music festivals\n'
+            '- "Sport × Culture": iconic athletes & sport-streetwear crossovers (e.g. F1 paddock, football/tennis icons, blokecore)\n'
+            '- "Film & Gaming": films, TV series, anime, video games, family/kids franchises with fan apparel demand\n'
+            '- "Aesthetics": wearable youth/lifestyle fashion movements (e.g. gorpcore, indie sleaze, Y2K, cottagecore)\n\n'
+            "EXCLUDE: food brands, politicians, generic news, raw sports match fixtures ('Team A vs Team B'), "
+            "unlicensable celebrity tabloid gossip (weddings, pregnancies, divorces).\n\n"
             f"Input list: {json.dumps(names_for_llm)}\n\n"
-            "Return a JSON array of canonical names only (no explanations):\n"
-            '["Name 1", "Name 2", ...]\n\n'
+            "Return a JSON array of objects only:\n"
+            '[{"name": "Canonical English Name", "vertical": "Music|Sport × Culture|Film & Gaming|Aesthetics"}]\n\n'
             "If no items qualify, return: []"
         )
         try:
             raw = await asyncio.to_thread(llm.complete, prompt, fast=True)
-            return json.loads(raw)
+            parsed = json.loads(raw)
+            out: list[dict[str, str]] = []
+            for item in parsed:
+                if isinstance(item, dict) and item.get("name"):
+                    vert = item.get("vertical", "Music")
+                    if vert not in _VALID_VERTICALS:
+                        vert = "Music"
+                    out.append({"name": str(item["name"]).strip(), "vertical": vert})
+                elif isinstance(item, str) and item.strip():
+                    out.append({"name": item.strip(), "vertical": "Music"})
+            return out
         except Exception as e:
             logger.error("LLM classification batch failed: %s", e)
             return []
 
     batch_results = await asyncio.gather(*[_classify_one_batch(b) for b in batches])
-    classified_names: list[str] = [n for sub in batch_results for n in sub]
+    classified_items: list[dict[str, str]] = [item for sub in batch_results for item in sub]
 
-    classified_lower = {n.lower() for n in classified_names}
+    # Balance candidates across markets so no single country starves the UK/EU dropdowns
+    max_per_primary_region = max(4, max_results // 4)
+    region_counts: dict[str, int] = {}
+    results: list[tuple[str, str, list[TrendSource], list[str], str]] = []
+    overflow: list[tuple[str, str, list[TrendSource], list[str], str]] = []
 
-    results: list[tuple[str, str, list[TrendSource], list[str]]] = []
     for canonical, sources, _, regions in top_merged:
-        if canonical in classified_lower or any(
-            fuzz.token_sort_ratio(canonical, c.lower()) >= _FUZZY_MERGE_THRESHOLD for c in classified_lower
-        ):
-            display_name = next(
-                (n for n in classified_names if n.lower() == canonical),
-                canonical.title(),
-            )
+        matched_item = next(
+            (
+                item
+                for item in classified_items
+                if item["name"].lower() == canonical
+                or fuzz.token_sort_ratio(canonical, item["name"].lower()) >= _FUZZY_MERGE_THRESHOLD
+            ),
+            None,
+        )
+        if matched_item:
+            display_name = matched_item["name"]
+            vertical = matched_item["vertical"]
             slug = re.sub(r"[^a-z0-9]+", "_", canonical).strip("_")
-            results.append((display_name, slug, sources, regions))
+            primary_geo = regions[0] if regions else "GB"
+            entry = (display_name, slug, sources, regions, vertical)
+            if region_counts.get(primary_geo, 0) < max_per_primary_region:
+                results.append(entry)
+                region_counts[primary_geo] = region_counts.get(primary_geo, 0) + 1
+            else:
+                overflow.append(entry)
             if len(results) >= max_results:
                 break
+
+    if len(results) < max_results and overflow:
+        results.extend(overflow[: max_results - len(results)])
 
     if not results:
         logger.warning("Classification returned no results — falling back to top merged")
         return [
-            (name.title(), re.sub(r"[^a-z0-9]+", "_", name).strip("_"), sources, regions)
+            (name.title(), re.sub(r"[^a-z0-9]+", "_", name).strip("_"), sources, regions, "Music")
             for name, sources, _, regions in top_merged[:max_results]
         ]
 
     return results
 
 
-async def generate_related_queries_batch(
-    names: list[str],
-) -> dict[str, dict[str, list[str]]]:
-    """
-    Batch-generate related search queries for a list of trend names.
-    Processes in chunks of 10 to avoid output token truncation.
-    Returns {name_lower: {"rising": [...], "top": [...]}}
-    """
-    if not names:
-        return {}
-
-    _CHUNK = 10
-    chunks = [names[i : i + _CHUNK] for i in range(0, len(names), _CHUNK)]
-
-    async def _run_chunk(idx: int, chunk: list[str]) -> dict[str, dict[str, list[str]]]:
-        prompt = f"""You are a trend analyst for a UK high-street retailer.
-For each music/culture trend below, list the top search queries people associate with it.
-
-Return JSON in this exact format:
-{{
-  "trends": [
-    {{
-      "name": "Exact Name",
-      "rising": ["query rising in interest", ...],
-      "top": ["most searched related query", ...]
-    }}
-  ]
-}}
-
-Each trend should have 3-6 rising queries and 3-6 top queries.
-Rising queries: things people are newly searching (merch, tour dates, collabs, aesthetics).
-Top queries: the most common/established searches for this trend.
-
-Trends: {json.dumps(chunk)}"""
-        out: dict[str, dict[str, list[str]]] = {}
-        try:
-            raw = await asyncio.to_thread(llm.complete, prompt, fast=True)
-            data = json.loads(raw)
-            for entry in data.get("trends", []):
-                key = entry.get("name", "").lower()
-                if key:
-                    out[key] = {
-                        "rising": entry.get("rising", []),
-                        "top": entry.get("top", []),
-                    }
-        except Exception as e:
-            logger.warning("Related queries chunk %d failed: %s", idx, e)
-        return out
-
-    chunk_maps = await asyncio.gather(*[_run_chunk(i, c) for i, c in enumerate(chunks)])
-    result: dict[str, dict[str, list[str]]] = {}
-    for m in chunk_maps:
-        result.update(m)
-
-    return result
-
-
 async def generate_summaries(trends_data: list[dict]) -> dict[str, str]:
     """
-    Batch generate one-paragraph summaries for all trends.
+    Batch generate data-grounded 2-sentence buyer summaries for all trends.
+    Cites real BigQuery Google Trends metrics & YouTube 13w velocity where available.
     Returns {trend_id: summary_text}.
     """
     if not trends_data:
@@ -231,31 +198,35 @@ async def generate_summaries(trends_data: list[dict]) -> dict[str, str]:
         {
             "id": t["id"],
             "name": t["name"],
+            "vertical": t.get("vertical", "Music"),
             "recommendation": t["recommendation"],
+            "data_completeness": t.get("data_completeness", "insufficient"),
             "slope_4w": round(t["slope_4w"], 1),
-            "related_queries_rising": t["related_queries_rising"][:5],
+            "google_trends_percent_gain": t.get("google_trends_percent_gain"),
+            "google_trends_rank": t.get("google_trends_rank"),
+            "top_subregions": t.get("top_subregions", [])[:3],
+            "youtube_13w_videos": t.get("youtube_13w_videos", 0),
             "cluster": t["cluster"],
+            "regions": t.get("regions", []),
         }
         for t in trends_data
     ]
 
-    prompt = f"""You are a trend analyst for Primark, a UK high-street retailer.
+    prompt = f"""You are a commercial buying analyst for Primark (UK/EU/US high-street retailer with a 2-week idea-to-shop production pipeline).
 
-Write a brief 2-sentence buyer-focused summary for each trend below.
-Trends may be artists, festivals, or aesthetic/lifestyle movements.
-Focus on: what the trend represents, what merch/product opportunities exist, and the trajectory direction.
-Be specific and actionable. Avoid generic phrases.
+Write a concise, plain-English 2-sentence buyer brief for each trend below.
+- Sentence 1: Explain the commercial momentum in plain buyer language (e.g. "Search interest jumped +2,900% in Germany" or "Strong 13-week YouTube momentum across the UK"). NEVER use data-science jargon like "slope" or "4-week slope". If `data_completeness` is "insufficient", note that historical velocity is still emerging.
+- Sentence 2: Recommend concrete Primark 2-week drop items (e.g. graphic tees, hoodies, accessories, kidswear, homeware).
 
 Trends: {json.dumps(trends_summary_input, indent=2)}
 
 Return JSON only:
-{{"summaries": [{{"id": "trend_id", "summary": "2-sentence summary"}}]}}"""
+{{"summaries": [{{"id": "trend_id", "summary": "2-sentence grounded buyer summary"}}]}}"""
 
     try:
-        raw = llm.complete(prompt, fast=False)
+        raw = await asyncio.to_thread(llm.complete, prompt, fast=False)
         data = json.loads(raw)
         return {s["id"]: s["summary"] for s in data.get("summaries", [])}
-
     except Exception as e:
         logger.error("Summary generation failed: %s", e)
         return {t["id"]: "" for t in trends_data}

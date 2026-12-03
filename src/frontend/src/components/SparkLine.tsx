@@ -1,10 +1,11 @@
 "use client";
 
-import { Area, AreaChart, ResponsiveContainer } from "recharts";
+import { memo, useId, useMemo } from "react";
 import type { Recommendation, SocialWeekPoint, TrajectoryPoint } from "@/lib/types";
 
 interface Props {
   trajectory: TrajectoryPoint[];
+  googleTrendsHistory?: TrajectoryPoint[];
   socialHistory: SocialWeekPoint[];
   recommendation: Recommendation;
 }
@@ -15,78 +16,123 @@ const COLORS: Record<Recommendation, string> = {
   REMOVE: "var(--color-remove)",
 };
 
-function totalEngagement(p: SocialWeekPoint): number {
-  return (
-    p.instagram_likes * 2 +
-    p.instagram_comments * 5 +
-    p.tiktok_views * 0.01 +
-    p.tiktok_likes +
-    p.tiktok_comments * 3 +
-    p.youtube * 10
-  );
+const EMPTY_STYLE = {
+  height: 40,
+  display: "flex",
+  alignItems: "center",
+  fontSize: 11,
+  color: "var(--md-sys-color-on-surface-variant)",
+  opacity: 0.75,
+} as const;
+
+const SVG_STYLE = {
+  display: "block",
+  width: "100%",
+  height: 40,
+  overflow: "visible",
+} as const;
+
+const VB_W = 120;
+const VB_H = 40;
+const PAD_X = 2;
+const PAD_TOP = 4;
+const PAD_BOTTOM = 2;
+
+function buildSparkPaths(values: number[]): { line: string; area: string } {
+  const n = values.length;
+  if (n < 2) return { line: "", area: "" };
+
+  let min = values[0];
+  let max = values[0];
+  for (let i = 1; i < n; i++) {
+    if (values[i] < min) min = values[i];
+    if (values[i] > max) max = values[i];
+  }
+
+  const usableW = VB_W - PAD_X * 2;
+  const usableH = VB_H - PAD_TOP - PAD_BOTTOM;
+  const span = max - min;
+
+  const pts: { x: number; y: number }[] = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = PAD_X + (i / (n - 1)) * usableW;
+    const norm = span > 0 ? (values[i] - min) / span : 0.5;
+    const y = PAD_TOP + (1 - norm) * usableH;
+    pts[i] = { x, y };
+  }
+
+  let line = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(n - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = Math.max(PAD_TOP, Math.min(VB_H - PAD_BOTTOM, p1.y + (p2.y - p0.y) / 6));
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = Math.max(PAD_TOP, Math.min(VB_H - PAD_BOTTOM, p2.y - (p3.y - p1.y) / 6));
+
+    line += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+
+  const bottomY = (VB_H - PAD_BOTTOM).toFixed(1);
+  const area = `${line} L ${pts[n - 1].x.toFixed(1)} ${bottomY} L ${pts[0].x.toFixed(1)} ${bottomY} Z`;
+  return { line, area };
 }
 
-export default function SparkLine({ trajectory, socialHistory, recommendation }: Props) {
+function SparkLine({
+  googleTrendsHistory = [],
+  socialHistory,
+  recommendation,
+}: Props) {
+  const rawId = useId();
+  const gradId = `spark-${rawId.replace(/:/g, "")}`;
   const color = COLORS[recommendation];
 
-  const hasSocial = socialHistory.some((p) => totalEngagement(p) > 0);
-  const chartData = hasSocial
-    ? socialHistory.slice(-12).map((p) => ({ week: p.week, score: totalEngagement(p) }))
-    : trajectory.slice(-12);
+  const paths = useMemo(() => {
+    const hasGt = googleTrendsHistory.length >= 2 && googleTrendsHistory.some((p) => p.score > 0);
+    const hasYt = !hasGt && socialHistory.length >= 2 && socialHistory.some((p) => p.youtube > 0);
 
-  // Avoid rendering a broken 1-point Recharts half-dot when only a single snapshot exists
-  if (chartData.length < 2) {
-    const score = Math.max(0, Math.min(100, chartData[0]?.score ?? 0));
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 4px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: "var(--md-sys-color-on-surface-variant)" }}>
-          <span>Signal strength</span>
-          <span style={{ fontFamily: "JetBrains Mono, monospace", fontWeight: 600, color: "var(--md-sys-color-on-surface)" }}>
-            {score}/100
-          </span>
-        </div>
-        <div
-          style={{
-            height: 6,
-            width: "100%",
-            borderRadius: 9999,
-            background: "var(--md-sys-color-surface-container-highest)",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              height: "100%",
-              width: `${Math.max(8, score)}%`,
-              borderRadius: 9999,
-              background: color,
-              transition: "width 250ms ease",
-            }}
-          />
-        </div>
-      </div>
-    );
+    const values = hasGt
+      ? googleTrendsHistory.slice(-13).map((p) => p.score)
+      : hasYt
+        ? socialHistory.slice(-13).map((p) => p.youtube)
+        : [];
+
+    if (values.length < 2) return null;
+    return buildSparkPaths(values);
+  }, [googleTrendsHistory, socialHistory]);
+
+  if (!paths) {
+    return <div style={EMPTY_STYLE}>Emerging · insufficient history</div>;
   }
 
   return (
-    <ResponsiveContainer width="100%" height={40}>
-      <AreaChart data={chartData} margin={{ top: 4, right: 2, bottom: 2, left: 2 }}>
-        <defs>
-          <linearGradient id={`spark-${recommendation}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-            <stop offset="95%" stopColor={color} stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <Area
-          type="monotone"
-          dataKey="score"
-          stroke={color}
-          strokeWidth={2}
-          fill={`url(#spark-${recommendation})`}
-          dot={false}
-          isAnimationActive={false}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <svg
+      viewBox={`0 0 ${VB_W} ${VB_H}`}
+      preserveAspectRatio="none"
+      style={SVG_STYLE}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="5%" stopColor={color} stopOpacity={0.3} />
+          <stop offset="95%" stopColor={color} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <path d={paths.area} fill={`url(#${gradId})`} />
+      <path
+        d={paths.line}
+        fill="none"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
+
+export default memo(SparkLine);

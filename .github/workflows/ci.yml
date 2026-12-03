@@ -1,0 +1,75 @@
+name: CI — Primark Watch.it
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (pytest + ruff + basedpyright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/backend
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --no-tags --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --detach "$GITHUB_SHA" 2>/dev/null || true
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --dev
+      - name: Run unit & API tests
+        env:
+          TESTING: "1"
+          AUTO_WARM_ON_STARTUP: "false"
+        run: uv run python -m pytest -v
+      - name: Lint (ruff)
+        run: uv run python -m ruff check --select E,F,I --ignore E501 src tests
+      - name: Type check (basedpyright)
+        run: uv run python -m basedpyright src/auth.py src/cache.py src/collectors src/api src/models src/engine/scorer.py src/engine/enricher.py src/engine/discovery.py src/engine/classifier.py src/engine/keyword_oracle.py src/engine/market_compare.py src/engine/trajectory_backfiller.py
+
+  frontend:
+    name: Frontend (tsc + Next.js build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH_B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone --no-tags --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --detach "$GITHUB_SHA" 2>/dev/null || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Production build
+        env:
+          NEXT_PUBLIC_API_URL: /api
+        run: npm run build
