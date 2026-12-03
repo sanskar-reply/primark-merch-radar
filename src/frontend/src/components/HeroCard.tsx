@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Trend } from "@/lib/types";
 import SafetyBadge from "./SafetyBadge";
@@ -10,6 +10,20 @@ import styles from "./HeroCard.module.scss";
 interface Props {
   trend: Trend;
 }
+
+const REGION_LABELS: Record<string, string> = {
+  GB: "🇬🇧 UK",
+  IE: "🇮🇪 Ireland",
+  ES: "🇪🇸 Spain",
+  FR: "🇫🇷 France",
+  PL: "🇵🇱 Poland",
+  DE: "🇩🇪 Germany",
+  IT: "🇮🇹 Italy",
+  NL: "🇳🇱 Netherlands",
+  US: "🇺🇸 US",
+};
+
+const _artistImageCache = new Map<string, string | null>();
 
 function toTitleCase(str: string): string {
   return str
@@ -40,22 +54,38 @@ async function tryWikiSummary(title: string, requireCultureMatch: boolean): Prom
     if (requireCultureMatch && !PERSON_OR_CULTURE_RE.test(desc)) {
       return null;
     }
-    return data?.originalimage?.source ?? data?.thumbnail?.source ?? null;
+    // Prefer pre-scaled thumbnail (~320-400px) over multi-MB full-res originalimage for a 196x196 slot
+    const thumb: string | undefined = data?.thumbnail?.source;
+    if (thumb) {
+      return thumb.replace(/\/\d+px-/, "/400px-");
+    }
+    return data?.originalimage?.source ?? null;
   } catch {
     return null;
   }
 }
 
 async function fetchArtistImage(name: string, vertical?: string): Promise<string | null> {
+  const cacheKey = `${name.toLowerCase()}::${vertical ?? ""}`;
+  if (_artistImageCache.has(cacheKey)) {
+    return _artistImageCache.get(cacheKey) ?? null;
+  }
+
   const base = toTitleCase(name);
 
   // 1. Try disambiguated Wikipedia pages first for ambiguous names (e.g. Pitbull -> Pitbull_(rapper))
   const direct = await tryWikiSummary(base, true);
-  if (direct) return direct;
+  if (direct) {
+    _artistImageCache.set(cacheKey, direct);
+    return direct;
+  }
 
   for (const suffix of ["_(rapper)", "_(singer)", "_(musician)", "_(band)"]) {
     const disambig = await tryWikiSummary(`${base}${suffix}`, false);
-    if (disambig) return disambig;
+    if (disambig) {
+      _artistImageCache.set(cacheKey, disambig);
+      return disambig;
+    }
   }
 
   // 2. iTunes Search API fallback (safe music-domain artwork, never returns dogs/animals!)
@@ -68,17 +98,22 @@ async function fetchArtistImage(name: string, vertical?: string): Promise<string
       if (res.ok) {
         const data = await res.json();
         const art: string | undefined = data?.results?.[0]?.artworkUrl100;
-        if (art) return art.replace("100x100bb", "600x600bb");
+        if (art) {
+          const sized = art.replace("100x100bb", "400x400bb");
+          _artistImageCache.set(cacheKey, sized);
+          return sized;
+        }
       }
     } catch {
       // ignore
     }
   }
 
+  _artistImageCache.set(cacheKey, null);
   return null;
 }
 
-export default function HeroCard({ trend }: Props) {
+function HeroCard({ trend }: Props) {
   const [imgSrc, setImgSrc] = useState<string | null>(
     trend.top_post?.image_url ?? null
   );
@@ -96,18 +131,6 @@ export default function HeroCard({ trend }: Props) {
       cancelled = true;
     };
   }, [trend.id, trend.name, trend.vertical, trend.top_post?.image_url]);
-
-  const regionLabels: Record<string, string> = {
-    GB: "🇬🇧 UK",
-    IE: "🇮🇪 Ireland",
-    ES: "🇪🇸 Spain",
-    FR: "🇫🇷 France",
-    PL: "🇵🇱 Poland",
-    DE: "🇩🇪 Germany",
-    IT: "🇮🇹 Italy",
-    NL: "🇳🇱 Netherlands",
-    US: "🇺🇸 US",
-  };
 
   return (
     <Link href={`/trend/${trend.id}`} className={styles.hero}>
@@ -137,7 +160,7 @@ export default function HeroCard({ trend }: Props) {
           <div className={styles.meta}>
             {trend.regions.slice(0, 4).map((r) => (
               <span key={r} className={styles.region}>
-                {regionLabels[r] ?? r}
+                {REGION_LABELS[r] ?? r}
               </span>
             ))}
             <span className={styles.confidence}>
@@ -160,6 +183,9 @@ export default function HeroCard({ trend }: Props) {
             <img
               src={imgSrc}
               alt={trend.name}
+              width={196}
+              height={196}
+              decoding="async"
               className={styles.photo}
               onError={() => setImgSrc(null)}
             />
@@ -175,3 +201,5 @@ export default function HeroCard({ trend }: Props) {
     </Link>
   );
 }
+
+export default memo(HeroCard);

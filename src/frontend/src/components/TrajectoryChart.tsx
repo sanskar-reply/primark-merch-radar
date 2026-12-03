@@ -53,9 +53,21 @@ function isCurrentLiveWeek(week: string): boolean {
   return ageDays >= -1 && ageDays < 8;
 }
 
+const _weekFormatCache = new Map<string, string>();
+const _weekFmt = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 function formatWeek(week: string): string {
-  const d = new Date(`${week.slice(0, 10)}T00:00:00Z`);
-  return d.toLocaleDateString("en-GB", { month: "short", day: "numeric", timeZone: "UTC" });
+  const key = week.slice(0, 10);
+  const cached = _weekFormatCache.get(key);
+  if (cached) return cached;
+  const d = new Date(`${key}T00:00:00Z`);
+  const formatted = Number.isNaN(d.getTime()) ? key : _weekFmt.format(d);
+  _weekFormatCache.set(key, formatted);
+  return formatted;
 }
 
 function formatWeekLabel(week: string): string {
@@ -130,6 +142,25 @@ export default function TrajectoryChart({
     "ALL";
   const [range, setRange] = useState<RangeKey>(defaultRange);
 
+  const activeRangeObj = availableRanges.find((r) => r.key === range) ?? availableRanges[availableRanges.length - 1];
+
+  const { visibleData, ytDomainMax, ticks } = useMemo(() => {
+    const visible = mergedTimeline.slice(-activeRangeObj.weeks);
+    let maxYt = 1;
+    for (const d of visible) {
+      if ((d.youtube ?? 0) > maxYt) maxYt = d.youtube ?? 0;
+    }
+    const step = Math.max(1, Math.floor(visible.length / 5));
+    const tks = visible
+      .filter((_, idx) => idx % step === 0 || idx === visible.length - 1)
+      .map((d) => d.week);
+    return {
+      visibleData: visible,
+      ytDomainMax: Math.ceil(maxYt * 1.25),
+      ticks: tks,
+    };
+  }, [mergedTimeline, activeRangeObj.weeks]);
+
   if (!hasGt && !hasYt) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "16px 8px" }}>
@@ -148,16 +179,6 @@ export default function TrajectoryChart({
       </div>
     );
   }
-
-  const activeRangeObj = availableRanges.find((r) => r.key === range) ?? availableRanges[availableRanges.length - 1];
-  const visibleData = mergedTimeline.slice(-activeRangeObj.weeks);
-  const ytMax = Math.max(...visibleData.map((d) => d.youtube ?? 0), 1);
-  const ytDomainMax = Math.ceil(ytMax * 1.25);
-
-  const step = Math.max(1, Math.floor(visibleData.length / 5));
-  const ticks = visibleData
-    .filter((_, idx) => idx % step === 0 || idx === visibleData.length - 1)
-    .map((d) => d.week);
 
   return (
     <div>
@@ -215,7 +236,7 @@ export default function TrajectoryChart({
                     cursor: "pointer",
                     background: active ? "var(--md-sys-color-primary)" : "transparent",
                     color: active ? "var(--md-sys-color-on-primary)" : "var(--md-sys-color-on-surface-variant)",
-                    transition: "all 150ms ease",
+                    transition: "background-color 150ms ease, color 150ms ease",
                   }}
                 >
                   {r.key === "ALL" ? `All (${totalWeeks}w)` : r.key}
@@ -297,6 +318,7 @@ export default function TrajectoryChart({
               fillOpacity={hasGt ? 0.45 : 0.85}
               radius={[4, 4, 0, 0]}
               maxBarSize={24}
+              isAnimationActive={false}
             />
           )}
           {hasGt && (
@@ -309,6 +331,7 @@ export default function TrajectoryChart({
               fill="url(#gt-area-grad)"
               dot={false}
               connectNulls
+              isAnimationActive={false}
               activeDot={{ r: 4, fill: GT_BLUE, strokeWidth: 0 }}
             />
           )}

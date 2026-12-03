@@ -157,7 +157,7 @@
   color: $color-text-secondary;
   font-size: 13px;
   cursor: pointer;
-  transition: all $transition-fast;
+  transition: border-color $transition-fast, color $transition-fast;
 
   &:hover {
     color: $color-text-primary;

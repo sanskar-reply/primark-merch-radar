@@ -303,7 +303,7 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all $transition-fast;
+  transition: background-color $transition-fast, border-color $transition-fast, color $transition-fast;
 
   &:hover {
     border-color: $color-accent;
@@ -320,7 +320,7 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all $transition-fast;
+  transition: background-color $transition-fast, border-color $transition-fast, color $transition-fast;
 
   &:hover {
     background: var(--md-ext-watch-container);

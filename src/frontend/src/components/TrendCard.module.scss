@@ -16,6 +16,9 @@
   color: inherit;
   position: relative;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 210px;
+  contain: layout style paint;
 
   &:hover {
     transform: translateY(-2px);

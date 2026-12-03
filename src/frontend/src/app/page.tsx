@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import {
@@ -17,6 +18,7 @@ import type {
   DashboardResponse,
   Recommendation,
   RefreshJob,
+  Trend,
   UserProfile,
   WatchlistResponse,
   WatchlistStatus,
@@ -24,14 +26,115 @@ import type {
 import AuthScreen from "@/components/AuthScreen";
 import TrendCard from "@/components/TrendCard";
 import HeroCard from "@/components/HeroCard";
-import HistoryLogModal from "@/components/HistoryLogModal";
-import MarketCompareModal from "@/components/MarketCompareModal";
-import PreviewModal from "@/components/PreviewModal";
 import ProfileMenu from "@/components/ProfileMenu";
-import SubmitTrendModal from "@/components/SubmitTrendModal";
 import ThemeToggle from "@/components/ThemeToggle";
-import type { Trend } from "@/lib/types";
 import styles from "./page.module.scss";
+
+const HistoryLogModal = dynamic(() => import("@/components/HistoryLogModal"), { ssr: false });
+const MarketCompareModal = dynamic(() => import("@/components/MarketCompareModal"), { ssr: false });
+const PreviewModal = dynamic(() => import("@/components/PreviewModal"), { ssr: false });
+const SubmitTrendModal = dynamic(() => import("@/components/SubmitTrendModal"), { ssr: false });
+
+interface ToolsMenuProps {
+  refreshing: boolean;
+  onOpenCompare: () => void;
+  onOpenHistory: () => void;
+  onOpenPreview: () => void;
+}
+
+const ToolsMenu = memo(function ToolsMenu({
+  refreshing,
+  onOpenCompare,
+  onOpenHistory,
+  onOpenPreview,
+}: ToolsMenuProps) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative" }}>
+      <button
+        type="button"
+        className={styles.previewBtn}
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Tools menu"
+        aria-expanded={open}
+        title="Compare Markets, History Log & Live Web Scan"
+        style={{ padding: "0 12px" }}
+      >
+        <span className="material-symbols-rounded" style={{ fontSize: 20 }}>menu</span>
+      </button>
+      {open && (
+        <div
+          style={{
+            position: "absolute",
+            top: "calc(100% + 8px)",
+            right: 0,
+            minWidth: 230,
+            borderRadius: 16,
+            padding: 6,
+            background: "var(--md-sys-color-surface-container-high)",
+            border: "1px solid var(--md-sys-color-outline-variant)",
+            boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
+            zIndex: 50,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => { setOpen(false); onOpenCompare(); }}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+              borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+              fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+            }}
+          >
+            <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>compare_arrows</span>
+            Cross-Market Plays
+          </button>
+          <button
+            type="button"
+            onClick={() => { setOpen(false); onOpenHistory(); }}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+              borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+              fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+            }}
+          >
+            <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>history</span>
+            Historical Trend Log
+          </button>
+          <button
+            type="button"
+            onClick={() => { setOpen(false); onOpenPreview(); }}
+            disabled={refreshing}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+              borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
+              fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
+            }}
+          >
+            <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>travel_explore</span>
+            Live Web Scan (Preview)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
 
 type RecFilter = Recommendation | "ALL";
 
@@ -101,16 +204,19 @@ export default function DashboardPage() {
     { refreshInterval: 0, revalidateOnFocus: false }
   );
 
-  const watchlistMap = watchlistData?.items ?? {};
+  const watchlistMap = useMemo(() => watchlistData?.items ?? {}, [watchlistData?.items]);
 
-  const handleToggleWatch = async (trendId: string, nextStatus: WatchlistStatus) => {
-    try {
-      const updated = await updateWatchlist(trendId, nextStatus);
-      mutateWatchlist(updated, { revalidate: false });
-    } catch {
-      // ignore transient errors
-    }
-  };
+  const handleToggleWatch = useCallback(
+    async (trendId: string, nextStatus: WatchlistStatus) => {
+      try {
+        const updated = await updateWatchlist(trendId, nextStatus);
+        mutateWatchlist(updated, { revalidate: false });
+      } catch {
+        // ignore transient errors
+      }
+    },
+    [mutateWatchlist]
+  );
 
   const [authed, setAuthed] = useState<boolean>(true);
   useEffect(() => {
@@ -134,16 +240,16 @@ export default function DashboardPage() {
     }
   }, []);
 
-  const handleAuthEnter = () => {
+  const handleAuthEnter = useCallback(() => {
     try {
       sessionStorage.setItem("watchit-sso-unlocked", "1");
     } catch {
       // ignore
     }
     setAuthed(true);
-  };
+  }, []);
 
-  const handleSignOut = async () => {
+  const handleSignOut = useCallback(async () => {
     await signOutFirebase();
     setAuthTokenProvider(null);
     try {
@@ -152,7 +258,7 @@ export default function DashboardPage() {
       // ignore
     }
     setAuthed(false);
-  };
+  }, []);
 
   const [recFilter, setRecFilter] = useState<RecFilter>("ALL");
   const [bqOnly, setBqOnly] = useState(false);
@@ -160,51 +266,27 @@ export default function DashboardPage() {
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [clusterFilter, setClusterFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [showSubmit, setShowSubmit] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
-  const [showToolsMenu, setShowToolsMenu] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const previewRegions =
-    regionTab === "ALL" ? ["GB", "ES", "IE", "FR", "DE", "US"] : [regionTab];
+  const handleOpenCompare = useCallback(() => setShowCompare(true), []);
+  const handleOpenHistory = useCallback(() => setShowHistory(true), []);
+  const handleOpenPreview = useCallback(() => setShowPreview(true), []);
+  const handleCloseSubmit = useCallback(() => setShowSubmit(false), []);
+  const handleClosePreview = useCallback(() => setShowPreview(false), []);
+  const handleCloseHistory = useCallback(() => setShowHistory(false), []);
+  const handleCloseCompare = useCallback(() => setShowCompare(false), []);
 
-  const handleRefreshStarted = (job: RefreshJob) => {
-    if (!job.job_id) return;
-    setRefreshing(true);
-    setRefreshError(null);
-    pollRef.current = setInterval(async () => {
-      try {
-        const status = await fetchRefreshStatus(job.job_id!);
-        if (status.status === "done") {
-          stopPolling();
-          setRefreshing(false);
-          mutate();
-        } else if (status.status === "failed") {
-          stopPolling();
-          setRefreshing(false);
-          setRefreshError(status.error ?? "Refresh failed");
-        }
-      } catch {
-        stopPolling();
-        setRefreshing(false);
-      }
-    }, 3000);
-  };
-
-  const handleTrendSubmitted = (trend: Trend) => {
-    mutate(
-      (current) =>
-        current
-          ? { ...current, trends: [trend, ...current.trends.filter((t) => t.id !== trend.id)] }
-          : current,
-      { revalidate: false }
-    );
-    router.push(`/trend/${trend.id}`);
-  };
+  const previewRegions = useMemo(
+    () => (regionTab === "ALL" ? ["GB", "ES", "IE", "FR", "DE", "US"] : [regionTab]),
+    [regionTab]
+  );
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -215,7 +297,61 @@ export default function DashboardPage() {
 
   useEffect(() => () => stopPolling(), [stopPolling]);
 
-  const handleRefresh = async () => {
+  const handleRefreshStarted = useCallback(
+    (job: RefreshJob) => {
+      if (!job.job_id) return;
+      stopPolling();
+      setRefreshing(true);
+      setRefreshError(null);
+      pollRef.current = setInterval(async () => {
+        try {
+          const status = await fetchRefreshStatus(job.job_id!);
+          if (status.status === "done") {
+            stopPolling();
+            setRefreshing(false);
+            mutate();
+          } else if (status.status === "failed") {
+            stopPolling();
+            setRefreshing(false);
+            setRefreshError(status.error ?? "Refresh failed");
+          }
+        } catch {
+          stopPolling();
+          setRefreshing(false);
+        }
+      }, 3000);
+    },
+    [mutate, stopPolling]
+  );
+
+  const handleTrendSubmitted = useCallback(
+    (trend: Trend) => {
+      mutate(
+        (current) =>
+          current
+            ? { ...current, trends: [trend, ...current.trends.filter((t) => t.id !== trend.id)] }
+            : current,
+        { revalidate: false }
+      );
+      router.push(`/trend/${trend.id}`);
+    },
+    [mutate, router]
+  );
+
+  const handleTrendAddedFromPreview = useCallback(
+    (created: Trend) => {
+      mutate(
+        (current) =>
+          current
+            ? { ...current, trends: [created, ...current.trends.filter((t) => t.id !== created.id)] }
+            : current,
+        { revalidate: false }
+      );
+    },
+    [mutate]
+  );
+
+  const handleRefresh = useCallback(async () => {
     if (refreshing) return;
     setRefreshing(true);
     setRefreshError(null);
@@ -230,6 +366,7 @@ export default function DashboardPage() {
         setRefreshing(false);
         return;
       }
+      stopPolling();
       pollRef.current = setInterval(async () => {
         try {
           const status = await fetchRefreshStatus(job.job_id!);
@@ -251,28 +388,78 @@ export default function DashboardPage() {
       setRefreshing(false);
       setRefreshError("Could not start refresh");
     }
-  };
+  }, [refreshing, regionTab, demographic, timeWindow, stopPolling, mutate]);
 
-  const trends = data?.trends ?? [];
-  const clusters = data?.clusters ?? [];
+  const trends = useMemo(() => data?.trends ?? [], [data?.trends]);
+  const clusters = useMemo(() => data?.clusters ?? [], [data?.clusters]);
 
-  const filtered = trends.filter((t) => {
-    if (recFilter !== "ALL" && t.recommendation !== recFilter) return false;
-    if (bqOnly && !(t.google_trends_history && t.google_trends_history.length >= 2)) return false;
-    if (shortlistOnly && !watchlistMap[t.id]) return false;
-    if (flaggedOnly && !t.safety_advisory?.flagged) return false;
-    if (clusterFilter && t.cluster !== clusterFilter) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      if (!t.name.toLowerCase().includes(q)) return false;
+  const kpiCounts = useMemo(() => {
+    let buy = 0;
+    let flagged = 0;
+    let gt = 0;
+    for (const t of trends) {
+      if (t.recommendation === "BUY") buy++;
+      if (t.safety_advisory?.flagged) flagged++;
+      if (t.google_trends_history && t.google_trends_history.length >= 2) gt++;
     }
-    return true;
-  });
+    const watchValues = Object.values(watchlistMap);
+    let approved = 0;
+    for (const w of watchValues) {
+      if (w.status === "approved") approved++;
+    }
+    return {
+      buy,
+      flagged,
+      gt,
+      watchlistTotal: watchValues.length,
+      approved,
+    };
+  }, [trends, watchlistMap]);
 
-  const buyTrends = filtered.filter((t) => t.recommendation === "BUY");
-  const heroTrend = buyTrends[0] ?? null;
-  const remainingBuy = buyTrends.slice(1);
-  const mightBeRelevant = filtered.filter((t) => t.recommendation !== "BUY");
+  const {
+    filtered,
+    buyTrends,
+    heroTrend,
+    remainingBuy,
+    mightBeRelevant,
+    approvedShortlist,
+    watchingShortlist,
+  } = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    const list = trends.filter((t) => {
+      if (recFilter !== "ALL" && t.recommendation !== recFilter) return false;
+      if (bqOnly && !(t.google_trends_history && t.google_trends_history.length >= 2)) return false;
+      if (shortlistOnly && !watchlistMap[t.id]) return false;
+      if (flaggedOnly && !t.safety_advisory?.flagged) return false;
+      if (clusterFilter && t.cluster !== clusterFilter) return false;
+      if (q && !t.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const buy: Trend[] = [];
+    const rest: Trend[] = [];
+    const approved: Trend[] = [];
+    const watching: Trend[] = [];
+
+    for (const t of list) {
+      if (t.recommendation === "BUY") buy.push(t);
+      else rest.push(t);
+      if (shortlistOnly) {
+        if (watchlistMap[t.id]?.status === "approved") approved.push(t);
+        else watching.push(t);
+      }
+    }
+
+    return {
+      filtered: list,
+      buyTrends: buy,
+      heroTrend: buy[0] ?? null,
+      remainingBuy: buy.slice(1),
+      mightBeRelevant: rest,
+      approvedShortlist: approved,
+      watchingShortlist: watching,
+    };
+  }, [trends, recFilter, bqOnly, shortlistOnly, flaggedOnly, clusterFilter, deferredSearch, watchlistMap]);
 
   const noData = !isLoading && !error && trends.length === 0;
 
@@ -319,76 +506,12 @@ export default function DashboardPage() {
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
 
-          {/* Compact Hamburger Tools Menu (Cross-Market, History Log, Live Web Scan) */}
-          <div style={{ position: "relative" }}>
-            <button
-              type="button"
-              className={styles.previewBtn}
-              onClick={() => setShowToolsMenu((o) => !o)}
-              aria-label="Tools menu"
-              title="Compare Markets, History Log & Live Web Scan"
-              style={{ padding: "0 12px" }}
-            >
-              <span className="material-symbols-rounded" style={{ fontSize: 20 }}>menu</span>
-            </button>
-            {showToolsMenu && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 8px)",
-                  right: 0,
-                  minWidth: 230,
-                  borderRadius: 16,
-                  padding: 6,
-                  background: "var(--md-sys-color-surface-container-high)",
-                  border: "1px solid var(--md-sys-color-outline-variant)",
-                  boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
-                  zIndex: 50,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 2,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => { setShowToolsMenu(false); setShowCompare(true); }}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
-                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
-                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
-                  }}
-                >
-                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>compare_arrows</span>
-                  Cross-Market Plays
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowToolsMenu(false); setShowHistory(true); }}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
-                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
-                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
-                  }}
-                >
-                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>history</span>
-                  Historical Trend Log
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowToolsMenu(false); setShowPreview(true); }}
-                  disabled={refreshing}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
-                    borderRadius: 10, background: "transparent", color: "var(--md-sys-color-on-surface)",
-                    fontSize: 13, fontWeight: 600, cursor: "pointer", textAlign: "left",
-                  }}
-                >
-                  <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--md-sys-color-primary)" }}>travel_explore</span>
-                  Live Web Scan (Preview)
-                </button>
-              </div>
-            )}
-          </div>
+          <ToolsMenu
+            refreshing={refreshing}
+            onOpenCompare={handleOpenCompare}
+            onOpenHistory={handleOpenHistory}
+            onOpenPreview={handleOpenPreview}
+          />
 
           <ThemeToggle />
           <ProfileMenu user={currentUser ?? null} onSignOut={handleSignOut} />
@@ -477,7 +600,7 @@ export default function DashboardPage() {
                   fontWeight: 700,
                   background: timeWindow === tw.days ? "var(--md-sys-color-primary)" : "transparent",
                   color: timeWindow === tw.days ? "var(--md-sys-color-on-primary)" : "var(--md-sys-color-on-surface-variant)",
-                  transition: "all 150ms ease",
+                  transition: "background-color 150ms ease, color 150ms ease",
                 }}
               >
                 {tw.label}
@@ -515,7 +638,7 @@ export default function DashboardPage() {
                 Ready to Buy · 2w Drop
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
-                {trends.filter((t) => t.recommendation === "BUY").length}
+                {kpiCounts.buy}
               </span>
             </button>
 
@@ -543,16 +666,16 @@ export default function DashboardPage() {
                 ★ My Buying Pipeline
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
-                {Object.keys(watchlistMap).length}
+                {kpiCounts.watchlistTotal}
                 <span style={{ fontSize: 12, fontWeight: 600, marginLeft: 8, opacity: 0.8 }}>
-                  ({Object.values(watchlistMap).filter((w) => w.status === "approved").length} approved)
+                  ({kpiCounts.approved} approved)
                 </span>
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setShowCompare(true)}
+              onClick={handleOpenCompare}
               style={{
                 textAlign: "left",
                 padding: "14px 18px",
@@ -597,7 +720,7 @@ export default function DashboardPage() {
                 Safety Advisories
               </span>
               <span style={{ fontSize: 24, fontWeight: 800, fontFamily: "JetBrains Mono, monospace" }}>
-                {trends.filter((t) => t.safety_advisory?.flagged).length}
+                {kpiCounts.flagged}
               </span>
             </button>
           </div>
@@ -626,7 +749,7 @@ export default function DashboardPage() {
             >
               Google Trends (BQ)
               <span className={styles.pillCount}>
-                {trends.filter((t) => t.google_trends_history && t.google_trends_history.length >= 2).length}
+                {kpiCounts.gt}
               </span>
             </button>
             {clusters.length > 0 && (
@@ -704,47 +827,43 @@ export default function DashboardPage() {
         {/* Dedicated 2-Lane Pipeline View when My Buying Pipeline is selected */}
         {shortlistOnly ? (
           <>
-            {filtered.filter((t) => watchlistMap[t.id]?.status === "approved").length > 0 && (
+            {approvedShortlist.length > 0 && (
               <div className={styles.section}>
                 <div className={styles.sectionHeader}>
                   <span className={styles.sectionTitle}>✓ Approved for 2-Week Production Drop</span>
                   <span className={styles.sectionCount}>
-                    {filtered.filter((t) => watchlistMap[t.id]?.status === "approved").length}
+                    {approvedShortlist.length}
                   </span>
                 </div>
                 <div className={styles.grid}>
-                  {filtered
-                    .filter((t) => watchlistMap[t.id]?.status === "approved")
-                    .map((trend) => (
-                      <TrendCard
-                        key={trend.id}
-                        trend={trend}
-                        watchStatus={watchlistMap[trend.id]?.status ?? null}
-                        onToggleWatch={handleToggleWatch}
-                      />
-                    ))}
+                  {approvedShortlist.map((trend) => (
+                    <TrendCard
+                      key={trend.id}
+                      trend={trend}
+                      watchStatus={watchlistMap[trend.id]?.status ?? null}
+                      onToggleWatch={handleToggleWatch}
+                    />
+                  ))}
                 </div>
               </div>
             )}
-            {filtered.filter((t) => watchlistMap[t.id]?.status !== "approved").length > 0 && (
+            {watchingShortlist.length > 0 && (
               <div className={styles.section}>
                 <div className={styles.sectionHeader}>
                   <span className={styles.sectionTitle}>★ Shortlisted &amp; Watching</span>
                   <span className={styles.sectionCount}>
-                    {filtered.filter((t) => watchlistMap[t.id]?.status !== "approved").length}
+                    {watchingShortlist.length}
                   </span>
                 </div>
                 <div className={styles.grid}>
-                  {filtered
-                    .filter((t) => watchlistMap[t.id]?.status !== "approved")
-                    .map((trend) => (
-                      <TrendCard
-                        key={trend.id}
-                        trend={trend}
-                        watchStatus={watchlistMap[trend.id]?.status ?? null}
-                        onToggleWatch={handleToggleWatch}
-                      />
-                    ))}
+                  {watchingShortlist.map((trend) => (
+                    <TrendCard
+                      key={trend.id}
+                      trend={trend}
+                      watchStatus={watchlistMap[trend.id]?.status ?? null}
+                      onToggleWatch={handleToggleWatch}
+                    />
+                  ))}
                 </div>
               </div>
             )}
@@ -752,7 +871,7 @@ export default function DashboardPage() {
         ) : (
           <>
             {/* Hero card — top BUY trend */}
-            {heroTrend && recFilter === "ALL" && !flaggedOnly && !bqOnly && !clusterFilter && !searchQuery && (
+            {heroTrend && recFilter === "ALL" && !flaggedOnly && !bqOnly && !clusterFilter && !deferredSearch && (
               <HeroCard key={heroTrend.id} trend={heroTrend} />
             )}
 
@@ -821,7 +940,7 @@ export default function DashboardPage() {
       {showSubmit && (
         <SubmitTrendModal
           activeRegion={regionTab}
-          onClose={() => setShowSubmit(false)}
+          onClose={handleCloseSubmit}
           onSuccess={handleTrendSubmitted}
         />
       )}
@@ -829,30 +948,22 @@ export default function DashboardPage() {
       {showPreview && (
         <PreviewModal
           regions={previewRegions}
-          onClose={() => setShowPreview(false)}
+          onClose={handleClosePreview}
           onRefreshStarted={handleRefreshStarted}
-          onTrendAdded={(created) => {
-            mutate(
-              (current) =>
-                current
-                  ? { ...current, trends: [created, ...current.trends.filter((t) => t.id !== created.id)] }
-                  : current,
-              { revalidate: false }
-            );
-          }}
+          onTrendAdded={handleTrendAddedFromPreview}
         />
       )}
 
       {showHistory && (
         <HistoryLogModal
           activeRegion={regionTab}
-          onClose={() => setShowHistory(false)}
+          onClose={handleCloseHistory}
         />
       )}
 
       {showCompare && (
         <MarketCompareModal
-          onClose={() => setShowCompare(false)}
+          onClose={handleCloseCompare}
         />
       )}
     </div>

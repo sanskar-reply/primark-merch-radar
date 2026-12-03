@@ -225,7 +225,7 @@ export default function TrendPageClient({ id }: { id: string }) {
                         cursor: "pointer",
                         background: active ? "var(--md-sys-color-primary)" : "transparent",
                         color: active ? "var(--md-sys-color-on-primary)" : "var(--md-sys-color-on-surface-variant)",
-                        transition: "all 150ms ease",
+                        transition: "background-color 150ms ease, color 150ms ease",
                       }}
                     >
                       <span className="material-symbols-rounded" style={{ fontSize: 16 }}>{tab.icon}</span>

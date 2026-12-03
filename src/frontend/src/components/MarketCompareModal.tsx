@@ -372,8 +372,8 @@ export default function MarketCompareModal({ onClose }: Props) {
                           <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                           <Tooltip />
                           <Legend wrapperStyle={{ fontSize: 11 }} />
-                          <Line type="monotone" dataKey="source_score" name={customData.market_profile.source.name} stroke="#EA4335" strokeWidth={2} dot={false} />
-                          <Line type="monotone" dataKey="target_score" name={customData.market_profile.target.name} stroke="#4285F4" strokeWidth={2.5} dot={false} />
+                          <Line type="monotone" dataKey="source_score" name={customData.market_profile.source.name} stroke="#EA4335" strokeWidth={2} dot={false} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="target_score" name={customData.market_profile.target.name} stroke="#4285F4" strokeWidth={2.5} dot={false} isAnimationActive={false} />
                         </LineChart>
                       </ResponsiveContainer>
                     )}

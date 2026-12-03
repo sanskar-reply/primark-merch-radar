@@ -50,6 +50,7 @@ export default function ProfileMenu({ user, onSignOut }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!open) return;
     const onDocClick = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -57,7 +58,7 @@ export default function ProfileMenu({ user, onSignOut }: Props) {
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
+  }, [open]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

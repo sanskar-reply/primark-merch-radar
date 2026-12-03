@@ -158,6 +158,7 @@ export default function HistoryLogModal({ activeRegion, onClose }: Props) {
                         <Link
                           key={`${snap.date}-${t.trend_id}`}
                           href={`/trend/${t.trend_id}`}
+                          prefetch={false}
                           onClick={onClose}
                           style={{
                             padding: "10px 12px",
